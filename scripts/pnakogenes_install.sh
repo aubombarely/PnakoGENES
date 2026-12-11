@@ -11,7 +11,7 @@
 # Works with bash 3.2 (macOS) and later.
 set -euo pipefail
 
-VERSION="v0.3.0"
+VERSION="v0.4.0"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=../install/recipes.sh
 source "$REPO/install/recipes.sh"
@@ -55,6 +55,7 @@ Options:
   --check                only run the smoke tests of the tools named (or of all recipes)
   --register_envs        add <prefix>/envs to conda's envs_dirs (edits ~/.condarc)
   --registry FILE        registry used for the smoke tests (default: registry/default.yaml)
+  --container_exe EXE    singularity or apptainer (default: singularity if found, else apptainer)
   --list                 list the versions that have a recipe
   --dry_run              print what would be installed; install nothing
   --version | -h/--help
@@ -66,7 +67,7 @@ REQUESTED=()
 PREFIX="${PNAKOGENES_HOME:-$HOME/pnakogenes_tools}"
 REGISTRY="$REPO/registry/default.yaml"
 HELIXER_MODELS=""; TIBERIUS_SELECTED=""
-FORCE=0; CHECK_ONLY=0; DRY=0; REGISTER=0; LIST=0
+FORCE=0; CHECK_ONLY=0; DRY=0; REGISTER=0; LIST=0; CONTAINER_EXE=""
 need_value() { [ $# -ge 2 ] && [ -n "$2" ] || die "$1 needs a value"; }
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -76,6 +77,7 @@ while [ $# -gt 0 ]; do
         --helixer_models)  need_value "$@"; HELIXER_MODELS="$2"; shift 2 ;;
         --tiberius_models) need_value "$@"; TIBERIUS_SELECTED="$2"; shift 2 ;;
         --registry)        need_value "$@"; REGISTRY="$2"; shift 2 ;;
+        --container_exe)   need_value "$@"; CONTAINER_EXE="$2"; shift 2 ;;
         --force)           FORCE=1; shift ;;
         --check)           CHECK_ONLY=1; shift ;;
         --dry_run)         DRY=1; shift ;;
@@ -238,8 +240,14 @@ export PNAKOGENES_HOME="$PNK_HOME"
 export PYTHONNOUSERSITE=1 APPTAINERENV_PYTHONNOUSERSITE=1 SINGULARITYENV_PYTHONNOUSERSITE=1
 export APPTAINER_CACHEDIR="$PNK_HOME/cache" APPTAINER_TMPDIR="$PNK_HOME/cache"
 export SINGULARITY_CACHEDIR="$PNK_HOME/cache" SINGULARITY_TMPDIR="$PNK_HOME/cache"
-CONTAINER="$(command -v apptainer || command -v singularity || true)"
-CONTAINER="${CONTAINER:+$(basename "$CONTAINER")}"
+# Singularity is preferred (as PnakoGENES' own --container_exe default); Apptainer otherwise.
+if [ -n "$CONTAINER_EXE" ]; then
+    command -v "$CONTAINER_EXE" >/dev/null || die "--container_exe $CONTAINER_EXE not found on PATH"
+    CONTAINER="$CONTAINER_EXE"
+else
+    CONTAINER="$(command -v singularity || command -v apptainer || true)"
+    CONTAINER="${CONTAINER:+$(basename "$CONTAINER")}"
+fi
 [ -n "$CONTAINER" ] || CONTAINER=singularity_not_found
 
 for t in "${REQUESTED[@]+"${REQUESTED[@]}"}"; do
@@ -261,6 +269,7 @@ fi
 
 banner "pnakogenes_install.sh $VERSION — $PNK_HOME"
 log "  Tools        : ${TARGETS[*]}"
+log "  Containers   : ${CONTAINER:-none found}"
 if [ "$DRY" = 1 ]; then
     log "  Dry run: would install into $PNK_HOME:"
     for t in "${TARGETS[@]}"; do log "    $t  (recipe install_${t%%:*}_$(echo "${t#*:}" | tr . _))"; done

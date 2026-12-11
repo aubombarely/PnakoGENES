@@ -5,6 +5,8 @@ import sys
 
 
 def log_call(name: str) -> None:
+    """Log under the name the stub was called by (a 'singularity' link logs as singularity)."""
+    name = os.path.basename(sys.argv[0]) or name
     calls = os.environ.get("STUB_CALLS")
     if calls:
         with open(calls, "a") as fh:

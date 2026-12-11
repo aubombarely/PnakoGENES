@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/PnakoGENES_logo.svg" width="260"/></p>
 
 <p align="center">
-<img src="https://img.shields.io/badge/version-v0.3.0-teal"/>
+<img src="https://img.shields.io/badge/version-v0.4.0-teal"/>
 <img src="https://img.shields.io/badge/python-3.10%2B-blue"/>
 <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey"/>
 · <a href="CHANGELOG.md">Changelog</a>
@@ -89,6 +89,9 @@ $PNAKOGENES_HOME/
   Tiberius model that is missing, so `--helixer_models fungi` on an existing install
   adds that model, and a deleted model is fetched again (the status shows
   `models-added`).
+- Helixer and Tiberius images are pulled and tested with **Singularity** when it is
+  installed, otherwise Apptainer; `--container_exe apptainer` forces the other. Runs
+  use the same default (`--container_exe singularity`).
 - The tools folder must not contain spaces (conda envs break there). Container
   caches and temp files go to `$PNAKOGENES_HOME/cache`, which can be deleted.
 - `--prefix DIR` installs somewhere else (e.g. a large disk); then run PnakoGENES with

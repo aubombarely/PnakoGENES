@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.4.0] — 2026-12-11
+
+### Added
+- `pnakogenes_install.sh --container_exe EXE` chooses the container tool.
+
+### Changed
+- The installer prefers Singularity over Apptainer when both are installed (as the
+  runs already did), and logs which one it uses.
+
 ## [v0.3.0] — 2026-12-11
 
 ### Added

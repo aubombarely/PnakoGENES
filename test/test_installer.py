@@ -209,6 +209,28 @@ class TestInstaller(unittest.TestCase):
             self.assertIn(f"tmp={home}/cache", line)
             self.assertIn("nus=1", line)
 
+    def _with_singularity(self, inst: "Install") -> dict:
+        """A PATH holding both a 'singularity' and an 'apptainer' stub."""
+        bin_dir = inst.tmp / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        (bin_dir / "singularity").symlink_to(STUBS / "apptainer")
+        return {"PATH": f"{bin_dir}{os.pathsep}{STUBS}{os.pathsep}{os.environ['PATH']}"}
+
+    def test_singularity_preferred_over_apptainer(self) -> None:
+        inst = Install()
+        res = inst.run("--helixer", "0.3.8", "--helixer_models", "fungi", env=self._with_singularity(inst))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue(inst.call_lines("singularity pull"))
+        self.assertEqual(inst.call_lines("apptainer pull"), [])
+
+    def test_container_exe_flag(self) -> None:
+        inst = Install()
+        res = inst.run("--helixer", "0.3.8", "--helixer_models", "fungi", "--container_exe", "apptainer",
+                       env=self._with_singularity(inst))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue(inst.call_lines("apptainer pull"))
+        self.assertEqual(inst.call_lines("singularity pull"), [])
+
     def test_list(self) -> None:
         res = Install().run("--list")
         self.assertEqual(res.returncode, 0, res.stderr)
