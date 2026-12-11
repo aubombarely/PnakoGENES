@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="200" viewBox="0 0 520 200" role="img" aria-label="PnakoGENES logo">
+  <title>PnakoGENES</title>
+  <!-- an aged manuscript leaf -->
+  <rect x="20" y="22" width="130" height="156" rx="6" fill="#f3ead7" stroke="#8a7a5c" stroke-width="2"/>
+  <path d="M20 160 q30 18 65 4 q35 -14 65 6" fill="none" stroke="#8a7a5c" stroke-width="2"/>
+  <!-- glyph lines turning into gene models: exons as boxes, introns as lines -->
+  <g stroke="#4C9BE8" stroke-width="2">
+    <line x1="36" y1="52" x2="134" y2="52"/><line x1="36" y1="82" x2="134" y2="82"/>
+    <line x1="36" y1="112" x2="134" y2="112"/>
+  </g>
+  <g fill="#4C9BE8">
+    <rect x="40" y="46" width="22" height="12"/><rect x="78" y="46" width="14" height="12"/><rect x="108" y="46" width="22" height="12"/>
+    <rect x="44" y="76" width="30" height="12"/><rect x="96" y="76" width="30" height="12"/>
+    <rect x="40" y="106" width="12" height="12"/><rect x="66" y="106" width="20" height="12"/><rect x="104" y="106" width="26" height="12"/>
+  </g>
+  <text x="85" y="146" text-anchor="middle" font-family="Georgia, serif" font-size="13" fill="#8a7a5c">ᚠ ᛟ ᚦ ᛉ ᚱ</text>
+  <text x="172" y="98" font-family="Georgia, serif" font-size="46" fill="#333">Pnako<tspan fill="#F5A623">GENES</tspan></text>
+  <text x="174" y="128" font-family="Helvetica, Arial, sans-serif" font-size="15" fill="#888">ab initio gene prediction · tool × version × model</text>
+</svg>
