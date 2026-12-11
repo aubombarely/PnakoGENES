@@ -36,6 +36,7 @@ class TestPredictionQueue(unittest.TestCase):
         both = ("--run", "fakepred:1.0:demo", "--run", "fakepred_raw:1.0:demo")
         res = self.ws.run(*both, env={"FAKEPRED_CRASH": "1"})
         self.assertEqual(res.returncode, 1, res.stderr)
+        self.assertIn("fakepred: simulated crash on chr2", res.stderr)
         preds = sorted(p.name for p in (self.ws.out / "workdir" / "predictions").iterdir())
         self.assertIn(f"{STEM}.{DEMO}.raw.partial.gff3", preds)
         self.assertNotIn(f"{STEM}.{DEMO}.raw.gff3", preds)

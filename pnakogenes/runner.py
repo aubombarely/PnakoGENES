@@ -60,12 +60,18 @@ def wrap_runtime(spec: ToolSpec | StepSpec | QcSpec, command: list[str], contain
 
 
 # ── Execution ────────────────────────────────────────────────────────────────
+CONTAINER_ENV = {"SINGULARITYENV_PYTHONNOUSERSITE": "1", "APPTAINERENV_PYTHONNOUSERSITE": "1"}
+
+
 def run_logged(cmd: list[str], log: Path, cwd: Path, cuda: str | None) -> int:
     """Run cmd with its output in log; return the exit code.
 
     cuda=None leaves CUDA_VISIBLE_DEVICES as it is; "" hides every GPU; "0" picks GPU 0.
+    Singularity/Apptainer mount $HOME, so Python inside a container would load packages
+    from ~/.local (e.g. an old pip --user install) before its own; these two variables
+    reach only containers and switch that off.
     """
-    env = dict(os.environ)
+    env = dict(os.environ) | CONTAINER_ENV
     if cuda is not None:
         env["CUDA_VISIBLE_DEVICES"] = cuda
     with open(log, "w") as fh:

@@ -123,7 +123,7 @@ def _parse_tool(tool: str, version: str, spec: dict) -> ToolSpec:
         output_format=spec.get("output_format", "gff3"),
         image=_expand(spec.get("image")),
         container_args=[str(c) for c in spec.get("container_args", [])],
-        conda_env=spec.get("conda_env"), tool_dir=_expand(spec.get("tool_dir")),
+        conda_env=spec.get("conda_env"), tool_dir=_expand_dir(spec.get("tool_dir")),
         defaults={k: str(v) for k, v in (spec.get("defaults") or {}).items()},
         citation=spec.get("citation", ""), models=models,
         postprocess=_optional_list(spec.get("postprocess")),
@@ -149,6 +149,11 @@ def _optional_list(value: object) -> list[str] | None:
 def _expand(path: str | None) -> str | None:
     """Expand ~ and $VARS so per-user installs (e.g. ~/00_software) work."""
     return os.path.expandvars(os.path.expanduser(path)) if path else path
+
+
+def _expand_dir(path: str | None) -> str | None:
+    """_expand, then tidy the path ($HOME with a trailing / gave 'dir//file')."""
+    return os.path.normpath(_expand(path)) if path else path
 
 
 def _parse_model(name: str, spec: dict) -> ModelSpec:

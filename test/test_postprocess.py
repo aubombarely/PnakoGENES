@@ -67,6 +67,16 @@ class TestPostprocess(unittest.TestCase):
         self.assertEqual(item.final.read_text(), RAW_TEXT)
 
 
+class TestLogTail(unittest.TestCase):
+    """tail_lines shows the end of a failed tool's log."""
+
+    def test_tail_lines(self) -> None:
+        log = Path(tempfile.mkdtemp()) / "t.log"
+        self.assertEqual(utils.tail_lines(log), [])
+        log.write_text("".join(f"line {i}\n" for i in range(30)) + "\n\n")
+        self.assertEqual(utils.tail_lines(log, 3), ["line 27", "line 28", "line 29"])
+
+
 class TestRunLogged(unittest.TestCase):
     """CUDA_VISIBLE_DEVICES handling."""
 
@@ -79,6 +89,16 @@ class TestRunLogged(unittest.TestCase):
         with mock.patch.dict(os.environ, env, clear=True):
             self.assertEqual(runner.run_logged(cmd, log, tmp, cuda), 0)
         return log.read_text()
+
+    def test_containers_ignore_user_site_packages(self) -> None:
+        tmp = Path(tempfile.mkdtemp())
+        log = tmp / "x.log"
+        cmd = [sys.executable, "-c", "import os;print(sorted(k + '=' + v for k, v in "
+               "os.environ.items() if k.endswith('ENV_PYTHONNOUSERSITE')))"]
+        self.assertEqual(runner.run_logged(cmd, log, tmp, None), 0)
+        text = log.read_text()
+        self.assertIn("APPTAINERENV_PYTHONNOUSERSITE=1", text)
+        self.assertIn("SINGULARITYENV_PYTHONNOUSERSITE=1", text)
 
     def test_run_logged_cuda(self) -> None:
         self.assertIn("CUDA=\n", self.run_cuda(""))

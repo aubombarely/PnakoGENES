@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 TEST = Path(__file__).resolve().parent
 ROOT = TEST.parent
@@ -65,6 +66,12 @@ class TestExtras(unittest.TestCase):
         self.assertEqual(registry.latest_gaqet(extras, None).version, "1.17.6")
         with self.assertRaisesRegex(registry.RegistryError, "1.17.6"):
             registry.latest_gaqet(extras, "2.0")
+
+    def test_tool_dir_normalised(self) -> None:
+        text = MINIMAL_TOOL.replace("runtime: local", "runtime: local\n      tool_dir: $PNK_HOME/sw")
+        with mock.patch.dict(os.environ, {"PNK_HOME": "/home/u/"}):
+            reg = registry.load_registry(temp_registry(text))
+        self.assertEqual(reg["x"]["1"].tool_dir, "/home/u/sw")
 
     def test_disk_factor_parsed(self) -> None:
         reg = registry.load_registry(SALVIA)

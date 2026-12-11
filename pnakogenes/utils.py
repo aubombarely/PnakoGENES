@@ -51,6 +51,25 @@ def discard_partial(final: Path) -> bool:
 
 
 # ── Checksums and versions ───────────────────────────────────────────────────
+def tail_lines(path: Path, n: int = 15) -> list[str]:
+    """The last n non-empty lines of a text file ([] if it is missing)."""
+    if not path.exists():
+        return []
+    with path.open(errors="replace") as fh:
+        lines = [ln.rstrip() for ln in fh if ln.strip()]
+    return lines[-n:]
+
+
+def log_failure(logger: Logger, what: str, rc: int, log: Path) -> None:
+    """Log a FAILED line and the end of the tool's log, so the cause is in the run log."""
+    logger.log(f"  {what} FAILED (exit {rc}) — see {log}")
+    tail = tail_lines(log)
+    if tail:
+        logger.log(f"  last {len(tail)} lines of {log.name}:")
+        for line in tail:
+            logger.log(f"    | {line}")
+
+
 def file_digest(path: Path, algorithm: str = "sha256") -> str:
     """Hex digest of a file, read in 8 MiB chunks."""
     h = hashlib.new(algorithm)

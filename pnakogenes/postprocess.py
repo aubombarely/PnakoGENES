@@ -47,8 +47,8 @@ def run_steps(item: Item, workdir: Path, logs: Path, container_exe: str,
         record["steps"].append({"name": step.name, "version": step.version,
                                 "command": cmd, "exit_code": rc})
         if rc != 0 or not dst.exists() or dst.stat().st_size == 0:
-            logger.log(f"  [{item.short}] {step.name} FAILED (exit {rc}) — see "
-                       f"{logs / f'{item.label}.{step.name}.log'}")
+            utils.log_failure(logger, f"[{item.short}] {step.name}", rc,
+                              logs / f"{item.label}.{step.name}.log")
             utils.discard_partial(item.final)
             return record | {"status": "failed", "failed_step": step.name}
         src = dst

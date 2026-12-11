@@ -11,6 +11,7 @@ The chr1 transcript has a 5-nt internal exon (a micro-exon).
 
 import argparse
 import os
+import sys
 from pathlib import Path
 
 
@@ -43,6 +44,7 @@ def main() -> None:
                                    for ln in gene_lines(sid, i, args.model)]
     if os.environ.get("FAKEPRED_CRASH") == "1":
         args.out.write_text("\n".join(lines[:2]) + "\n")
+        print("fakepred: simulated crash on chr2", file=sys.stderr)
         raise SystemExit(4)
     args.out.write_text("\n".join(lines) + "\n")
 

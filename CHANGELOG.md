@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.2.1] — 2026-12-11
+
+### Fixed
+- Containers no longer load Python packages from `~/.local`: Singularity/Apptainer
+  mount `$HOME`, and an old `pip --user` Helixer there broke Helixer 0.3.8 on Salvia
+  (`ImportError: check_fasta_path`). `PYTHONNOUSERSITE=1` is now passed to every
+  container through `SINGULARITYENV_`/`APPTAINERENV_` (conda/local tools unaffected).
+- `tool_dir` paths are normalised (`$HOME` with a trailing `/` gave `ANNEVO//annotation.py`).
+
+### Changed
+- When a prediction, post-processing step, GAQET or GAQET_PLOT fails, the last 15
+  lines of its log are copied into the run log, so the cause shows without opening it.
+
 ## [v0.2.0] — 2026-12-11
 
 ### Added

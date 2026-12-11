@@ -98,7 +98,7 @@ def predict_raw(item: Item, ctx: Context) -> dict:
               "runtime_s": round(time.monotonic() - t0, 1), "exit_code": rc,
               "tool_log": str(tool_log), "command": cmd}
     if rc != 0 or not part.exists() or part.stat().st_size == 0:
-        ctx.logger.log(f"  [{item.short}] prediction FAILED (exit {rc}) — see {tool_log}")
+        utils.log_failure(ctx.logger, f"[{item.short}] prediction", rc, tool_log)
         return record | {"status": "failed"}
     utils.promote(item.raw)
     return record | {"status": "redone" if redone else "ran"}
@@ -338,7 +338,7 @@ def assess_item(item: Item, rec: dict, ctx: Context, grun: gaqet.GaqetRun,
     rec_g = {"reason": reason or None, "runtime_s": round(time.monotonic() - t0, 1),
              "exit_code": rc, "log": str(log), "fingerprint": grun.fingerprint}
     if rc != 0 or stats is None:
-        ctx.logger.log(f"  [{item.short}] GAQET FAILED (exit {rc}) — see {log}")
+        utils.log_failure(ctx.logger, f"[{item.short}] GAQET", rc, log)
         return rec_g | {"status": "failed", "stats": None}
     gaqet.mark_done(basedir, grun.fingerprint)
     shutil.copyfile(stats, copy)
@@ -377,10 +377,10 @@ def merge_and_plot(records: list[dict], ctx: Context, grun: gaqet.GaqetRun,
     for fmt in formats:
         figure = ctx.results / f"{stem}.GAQET_plot.{fmt}"
         cmd = gaqet.plot_command(grun.qc, plot_input, figure, ctx.args.container_exe)
-        rc = runner.run_logged(cmd, ctx.logs / f"{stem}.GAQET_PLOT.{fmt}.log",
-                               plot_input.parent, None)
+        plot_log = ctx.logs / f"{stem}.GAQET_PLOT.{fmt}.log"
+        rc = runner.run_logged(cmd, plot_log, plot_input.parent, None)
         if rc != 0 or not figure.exists():
-            ctx.logger.log(f"  GAQET_PLOT FAILED for .{fmt} (exit {rc})")
+            utils.log_failure(ctx.logger, f"GAQET_PLOT .{fmt}", rc, plot_log)
             status = "failed"
             continue
         plots.append(str(figure))
