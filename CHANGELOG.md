@@ -1,5 +1,34 @@
 # Changelog
 
+## [v0.2.0] — 2026-12-11
+
+### Added
+- `--run TOOL:VERSION:MODEL` (repeatable): several predictions on one genome,
+  queued one after another on one GPU.
+- `--reference_gff LABEL=FILE`: existing annotations post-processed and assessed
+  alongside the predictions (seqID-overlap check, `--min_seqid_overlap`).
+- Post-processing steps in the registry; AGAT `agat_convert_sp_gxf2gxf.pl` by
+  default for every annotation (per-tool override, `--no_postprocess`).
+- Micro-exon counts (internal exons ≤ `--microexon_max`, default 6 nt) per annotation.
+- GAQET quality assessment of every annotation with the same settings: registry
+  profiles (`embryophyta`), `--gaqet_config`, override flags, `--skip_gaqet`,
+  `--no_gaqet`; settings fingerprint and database md5s recorded.
+- `results/<genome>.GAQET.comparison.tsv` and the GAQET_PLOT figure (`--plot_format`).
+- Combined summary `results/<genome>.pnakogenes.run_summary.json`.
+- Disk-space check before a run (`disk_factor` per tool in the registry,
+  `--skip_disk_check`).
+- Resume after failure: `.partial` outputs renamed on success, `gaqet.done`
+  marker with the settings fingerprint, statuses ran/skipped/redone/failed/not_run.
+
+### Fixed
+- A predictor that crashed after writing part of its GFF3 left a file that a
+  rerun treated as finished.
+
+### Changed
+- Problems found before anything runs now exit with code 2 (was 1).
+- One run log per invocation, `logs/Run_PnakoGENES.<genome>.<date-time>.log`.
+- `--list` and `--check_registry` also cover post-processing, GAQET and profiles.
+
 ## [v0.1.0] — 2026-12-11
 
 ### Added

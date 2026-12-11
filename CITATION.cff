@@ -3,14 +3,15 @@ message: "If you use this software, please cite it as below."
 title: "PnakoGENES"
 abstract: >
   Registry-driven runner for deep-learning ab initio gene predictors (Helixer,
-  Tiberius, ANNEVO) that selects tool, version, model and GPU and records full
-  provenance. Named after Lovecraft's Pnakotic Manuscripts + GENES.
+  Tiberius, ANNEVO) that runs several tool/version/model combinations on one
+  genome, normalises the annotations with AGAT, assesses them with GAQET and
+  records full provenance. Named after Lovecraft's Pnakotic Manuscripts + GENES.
 authors:
   - family-names: Bombarely
     given-names: Aureliano
     email: aubombarely@gmail.com
     orcid: "https://orcid.org/0000-0001-6257-8914"
-version: "v0.1.0"
+version: "v0.2.0"
 date-released: "2026-12-11"
 license: MIT
 repository-code: "https://github.com/aubombarely/PnakoGENES"
@@ -19,6 +20,8 @@ keywords:
   - ab initio gene prediction
   - deep learning
   - provenance
+  - annotation quality
+  - GAQET
   - Helixer
   - Tiberius
   - ANNEVO

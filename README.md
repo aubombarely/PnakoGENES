@@ -1,17 +1,19 @@
 <p align="center"><img src="assets/PnakoGENES_logo.svg" width="260"/></p>
 
 <p align="center">
-<img src="https://img.shields.io/badge/version-v0.1.0-teal"/>
+<img src="https://img.shields.io/badge/version-v0.2.0-teal"/>
 <img src="https://img.shields.io/badge/python-3.10%2B-blue"/>
 <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey"/>
 · <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-**PnakoGENES** runs a deep-learning *ab initio* gene predictor (Helixer,
-Tiberius, ANNEVO, …) on a genome, chosen by **tool, version and model** from a
-registry, on the GPU you name, and records everything needed to write the
-Methods: exact command, image and model checksums, genome checksum, GPU,
-runtime and output feature counts.
+**PnakoGENES** runs one or several deep-learning *ab initio* gene predictors
+(Helixer, Tiberius, ANNEVO, …) on one genome — each chosen by **tool, version
+and model** from a registry, on the GPU you name — normalises every GFF3 with
+AGAT, counts micro-exons, assesses every annotation (and any existing one you
+add) with **GAQET**, and returns one comparison table, the GAQET_PLOT figure and
+a provenance record of everything that ran. An interrupted run resumes where it
+stopped.
 
 *Name:* the **Pnakotic Manuscripts**, Lovecraft's oldest record of lost
 knowledge, + **GENES**. The registry is the manuscript: every installed tool,
@@ -21,10 +23,17 @@ version and model, written down once and read by every run.
 
 | Module | What | Output |
 |---|---|---|
-| Registry | resolve tool / version / model; check paths | `--list`, `--check_registry` |
-| Pre-flight | genome scan, soft-masking check, GPU free? | log |
-| Module 1 | run the predictor (container, conda or local) | `results/<genome>.<tool>.<version>.<model>.gff3` |
-| Provenance | checksums, versions, counts, resources | `results/<…>.run_summary.json` |
+| Registry | resolve tool / version / model, steps, GAQET, profiles | `--list`, `--check_registry` |
+| Pre-flight | every check before anything runs: paths, genome soft-masking, GPU, reference seqIDs, GAQET settings, disk space | log (exit 2 on a problem) |
+| Prediction queue | each `--run` in order, one at a time on one GPU | `workdir/predictions/<label>.raw.gff3` |
+| Post-processing | AGAT `agat_convert_sp_gxf2gxf.pl` on every annotation (default; per-tool override) | `results/<label>.gff3` |
+| Micro-exons | transcripts with an internal exon ≤ 6 nt (ANNEVO artifact) | run summaries, comparison table |
+| GAQET queue | GAQET on every final annotation, same settings for all | `results/<label>.GAQET.stats.tsv` |
+| Comparison | stacked GAQET rows + micro-exon columns; GAQET_PLOT | `results/<genome>.GAQET.comparison.tsv`, `<genome>.GAQET_plot.<fmt>` |
+| Provenance | checksums, versions, statuses, resources | `results/<label>.run_summary.json`, `<genome>.pnakogenes.run_summary.json` |
+
+`<label>` is `<genome>.<tool>.<version>.<model>` for a prediction and
+`<genome>.reference.<LABEL>` for an existing annotation.
 
 ## Requirements
 
@@ -39,85 +48,149 @@ conda activate pnakogenes
 | pyyaml | 6.0.3 | read the registry |
 | codecarbon | 3.3.2 (optional) | carbon footprint |
 | singularity / apptainer | — | container tools (Helixer, Tiberius) |
-| conda | — | conda tools (ANNEVO) |
+| conda | — | conda tools (ANNEVO, AGAT and GAQET in env `GAQET`) |
 | nvidia-smi | — | GPU checks |
 
-The predictors are **not** installed by this environment: they run from the
+The predictors, AGAT and GAQET are **not** installed by this environment: they run from the
 images and environments in the registry (on Salvia: `/data/shared_dbs/genemodels`,
 set up by `sysadmin/annotation_beglab`).
 
 ## Usage
 
 ```bash
-python3 scripts/PnakoGENES.py --list                 # what is installed
+python3 scripts/PnakoGENES.py --list                 # tools, steps, GAQET, profiles
 python3 scripts/PnakoGENES.py --check_registry       # do all registry paths exist here?
 
 python3 scripts/PnakoGENES.py \
-    --genome Bubo_bubo_B46v1_genome.fasta \
-    --tool tiberius --tool_version 2.0.9 --model vertebrates \
-    --gpu 1 --output bubo_abinitio/
+    --genome genome.fasta \
+    --run helixer:0.3.8:land_plant \
+    --run tiberius:2.0.9:angiosperms \
+    --run annevo:2.3.3:Magnoliopsida \
+    --reference_gff v1=current_annotation.gff3 \
+    --gaqet_profile embryophyta --taxid <species taxid> \
+    --gpu 0 --output genome_abinitio/
 ```
 
-`--tool_version` is used instead of `--version`, which prints PnakoGENES's own
-version. Several runs (genomes × tools) can share one `--output`.
+A single prediction still works with the v0.1.0 flags
+(`--tool tiberius --tool_version 2.0.9 --model angiosperms`). `--tool_version`
+is used instead of `--version`, which prints PnakoGENES's own version.
+
+**GAQET settings** come from, in increasing precedence: a registry profile
+(`--gaqet_profile`), a GAQET-style YAML (`--gaqet_config`; per-annotation keys
+such as `Assembly` or `Annotation` in it are ignored), and the flags `--taxid`,
+`--busco_lineages`, `--detenga_db`, `--skip_gaqet`. All annotations of a run are
+assessed with the same settings.
 
 ## Options
 
 | Option | Default | Description |
 |---|---|---|
 | `--genome` | — | Genome FASTA (plain text) |
-| `--tool` | — | Predictor, e.g. `helixer`, `tiberius`, `annevo` |
-| `--tool_version` | — | Version as shown by `--list` (`v` prefix optional) |
-| `--model` | — | Model as shown by `--list` |
+| `--run` | — | `TOOL:VERSION:MODEL`; repeat for several predictions |
+| `--reference_gff` | — | `LABEL=FILE`, an existing (uncompressed) annotation to assess alongside; repeatable |
+| `--tool` / `--tool_version` / `--model` | — | One prediction (v0.1.0 form); not with `--run` |
 | `--gpu` | — | GPU index, or `none` |
 | `--output` | — | Output directory |
 | `--species` | genome stem | Species name (Helixer writes it into the GFF3) |
-| `--threads` | 8 | CPU threads for tools that use them (ANNEVO decoding) |
+| `--threads` | 8 | CPU threads for predictors and post-processing |
 | `--registry` | `$PNAKOGENES_REGISTRY` or `registry/salvia.yaml` | Registry YAML |
 | `--container_exe` | `singularity` | Container executable |
-| `--list` | | List tools, versions, models and exit |
+| `--no_postprocess` | | Keep the raw output as the final GFF3 (no AGAT) |
+| `--microexon_max` | 6 | Internal exons of this length or shorter count as micro-exons |
+| `--min_seqid_overlap` | 0.01 | Minimum fraction of a reference's seqIDs found in the genome (0.0 disables) |
+| `--skip_disk_check` | | Run even if the free space looks too small |
+| `--gaqet_profile` | — | Registry profile, e.g. `embryophyta` (turns GAQET on) |
+| `--gaqet_config` | — | GAQET-style YAML (turns GAQET on; overrides the profile) |
+| `--taxid` | — | NCBI taxonomy ID for OMArk |
+| `--busco_lineages` | — | Comma-separated BUSCO lineages |
+| `--detenga_db` | — | DeTEnGA database, e.g. `rexdb-plant` |
+| `--skip_gaqet` | — | Analyses to leave out, e.g. `OMARK,PROTHOMOLOGY` |
+| `--no_gaqet` | | Predictions only |
+| `--gaqet_threads` | 24 | GAQET threads (Salvia: above 24, post on Discord first) |
+| `--gaqet_version` | highest in registry | GAQET version |
+| `--plot_format` | `pdf` | GAQET_PLOT format(s), comma-separated |
+| `--list` | | List tools, versions, models, steps, GAQET, profiles and exit |
 | `--check_registry` | | Report registry paths missing on this machine and exit |
 | `--allow_busy_gpu` | | Run even if the GPU already has load |
 | `--skip_softmask_check` | | Allow a soft-masking model on an unmasked genome |
-| `--force` | | Rerun even if the output exists |
-| `--dry_run` | | Validate, print the command, exit |
+| `--force` | | Rerun every step even if its output exists |
+| `--dry_run` | | Validate everything, print the plan, exit |
 | `--disable_co2_tracking` | | Turn off codecarbon |
 | `--version` | | PnakoGENES version |
+
+Exit codes: `0` everything succeeded · `1` at least one prediction,
+post-processing, assessment or plot failed (the others are kept) · `2` a
+problem found before anything ran.
 
 ## Output
 
 ```
 {output}/
 ├── results/
-│   ├── <genome>.<tool>.<version>.<model>.gff3
-│   └── <genome>.<tool>.<version>.<model>.run_summary.json
-├── workdir/        working directory of the predictor (side files)
+│   ├── <label>.gff3                         final (post-processed) annotation
+│   ├── <label>.run_summary.json             per-annotation provenance
+│   ├── <label>.GAQET.stats.tsv              GAQET row of each annotation
+│   ├── <genome>.GAQET.comparison.tsv        one row per annotation + micro-exon columns
+│   ├── <genome>.GAQET_plot.<fmt>            GAQET_PLOT figure
+│   └── <genome>.pnakogenes.run_summary.json the whole run
+├── workdir/
+│   ├── predictions/<label>.raw.gff3         predictor output before post-processing
+│   ├── postprocess/<label>/                 intermediate step files
+│   └── gaqet/<label>/                       GAQET Basedir: gaqet.yaml, gaqet.done, *_run/
 └── logs/
-    ├── Run_PnakoGENES.<genome>.<tool>.<version>.<model>.log
-    ├── <genome>.<tool>.<version>.<model>.tool.log      predictor stdout/stderr
-    └── <…>.emissions.csv                               codecarbon
+    ├── Run_PnakoGENES.<genome>.<date-time>.log   one per invocation
+    ├── <label>.tool.log                     predictor console
+    ├── <label>.<step>.log (+ the step's own logs)
+    ├── <label>.GAQET.log, <genome>.GAQET_PLOT.<fmt>.log
+    └── <genome>.emissions.csv               codecarbon
 ```
 
 ## Run log, run summary and carbon footprint
 
-- **Run log** — one per prediction (so runs can share `--output`): header with
-  date, user, server, command; then each step.
-- **Run summary** (`*.run_summary.json`) — the provenance record: tool, version,
+- **Run log** — one per invocation, with date and time in its name, so a
+  resumed run never overwrites the log of the run that failed: header with
+  date, user, server, command; the plan; each step; a final status table.
+- **Per-annotation summary** (`<label>.run_summary.json`) — tool, version,
   runtime, image + sha256, conda env, model + parameters + file md5, genome +
-  sha256 + soft-masked fraction, GPU (name, driver, memory), threads, the exact
-  command, start/end, exit code, feature counts, seqIDs not in the genome,
-  citation, wall clock, peak memory and CO₂.
-- **Carbon footprint** — codecarbon, on by default when installed.
+  sha256 + soft-masked fraction, GPU, threads, the exact command, exit code,
+  post-processing steps with versions and commands, feature counts before and
+  after post-processing, micro-exon counts, seqIDs not in the genome, statuses,
+  citation. For `--reference_gff`: the input path and sha256.
+- **Combined summary** (`<genome>.pnakogenes.run_summary.json`) — every
+  annotation's statuses, the GAQET version, the merged settings and their
+  fingerprint, database md5s, table and plot paths, disk estimate, wall clock,
+  peak memory and CO₂.
+- **Carbon footprint** — codecarbon, on by default when installed; only the
+  run's GPU is measured.
+
+## Resume after failure
+
+Run the same command again: only what failed or never finished is redone.
+
+- A predictor writes to `<label>.raw.partial.gff3`, renamed only when it exits
+  cleanly; a leftover `.partial` file is deleted and that prediction redone.
+- If only post-processing failed, the raw file is kept and only AGAT reruns.
+  Changing the post-processing (e.g. adding `--no_postprocess`) redoes it.
+- GAQET writes `gaqet.done` with a fingerprint of its settings when it finishes.
+  An assessment is skipped only if that marker matches the current settings and
+  the annotation did not change in this run.
+- The log, the status table and the summaries say what happened to each step:
+  `ran`, `skipped`, `redone` (with the reason), `failed` or `not_run`.
+- `--force` redoes everything.
 
 ## Recommended workflow
 
-1. `--list` to pick the tool, version and model for your clade.
+1. `--list` to pick tools, versions and models for your clade, and the GAQET profile.
 2. `--check_registry` once on a new machine or after editing the registry.
-3. `--dry_run` to see the exact command.
-4. Run inside `screen`; one GPU per run (Salvia: 3 × T4, check `nvidia-smi`).
-5. Use `results/*.run_summary.json` for the Methods and for comparisons (GAQET).
+3. `--dry_run` with the full command: checks every input, GAQET setting and the
+   disk space, and prints what would run.
+4. Run inside `screen` on one free GPU (Salvia: 3 × T4, check `nvidia-smi`).
+5. If something fails, fix it and rerun the same command; finished steps are kept.
+6. Compare the annotations with `results/<genome>.GAQET.comparison.tsv` and the
+   GAQET_PLOT figure; use the run summaries for the Methods.
 
-Adding a tool, version or model: edit the registry — see [registry/README.md](registry/README.md).
+Adding a tool, version, model, step or profile: edit the registry — see
+[registry/README.md](registry/README.md).
 
 ### Quick test (no GPU needed)
 
@@ -127,16 +200,19 @@ python3 test/make_test_data.py
 python3 -m unittest discover -s test -v
 PNAKOGENES_TEST=$PWD/test python3 scripts/PnakoGENES.py \
     --registry test/registry_test.yaml --genome test/test_pnakogenes.fasta \
-    --tool fakepred --tool_version 1.0 --model demo --gpu none --output test_run/
+    --run fakepred:1.0:demo --run fakepred_raw:1.0:demo \
+    --gaqet_profile testprofile --taxid 1 --gpu none --output test_run/
 ```
 
 ## Third-party tools and citations
 
-Citations checked on Crossref (2026-12-11).
+Citations checked on Crossref / DataCite (2026-12-11).
 
 | Tool | Citation |
 |---|---|
 | Helixer | Holst, F., Bolger, A., Kindel, F. et al., 2025. Helixer: ab initio prediction of primary eukaryotic gene models combining deep learning and a hidden Markov model. *Nature Methods*, 23(4), 732–739. [doi:10.1038/s41592-025-02939-1](https://doi.org/10.1038/s41592-025-02939-1) |
 | Tiberius | Gabriel, L., Becker, F., Hoff, K.J. and Stanke, M., 2024. Tiberius: end-to-end deep learning with an HMM for gene prediction. *Bioinformatics*, 40(12), btae685. [doi:10.1093/bioinformatics/btae685](https://doi.org/10.1093/bioinformatics/btae685) |
 | ANNEVO | Zhang, P., Xu, T., Wang, S., Yang, X. et al., 2026. Highly accurate ab initio gene annotation with ANNEVO. *Nature Methods*, 23(4), 740–748. [doi:10.1038/s41592-026-03036-7](https://doi.org/10.1038/s41592-026-03036-7) |
+| AGAT | Dainat, J., Cannoodt, R., Soares, A., García Ruano, D., Hereñú, D. et al. NBISweden/AGAT. *Zenodo*. [doi:10.5281/zenodo.3552717](https://doi.org/10.5281/zenodo.3552717) (concept DOI for all versions; cite the version used) |
+| GAQET | Genome Annotation Quality Evaluation Tool, https://github.com/victorgcb1987/GAQET2 (no published article found on Crossref, 2026-12-11) |
 | codecarbon | https://github.com/mlco2/codecarbon |

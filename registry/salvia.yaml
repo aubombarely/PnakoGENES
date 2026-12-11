@@ -19,7 +19,7 @@ postprocess:
     runtime: conda
     conda_env: GAQET                        # VERIFY AGAT is installed in this env
     command: [agat_convert_sp_gxf2gxf.pl, -g, "{raw}", -o, "{output}"]
-    citation: "<filled in after a DataCite check>"
+    citation: "Dainat, J., Cannoodt, R., Soares, A., García Ruano, D., Hereñú, D. et al. NBISweden/AGAT. Zenodo. https://doi.org/10.5281/zenodo.3552717 (concept DOI, checked on DataCite 2026-12-11)"
 postprocess_default: [agat_gxf2gxf]
 
 # ── Quality assessment (GAQET) ───────────────────────────────────────────────
