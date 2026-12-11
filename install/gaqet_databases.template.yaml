@@ -1,0 +1,19 @@
+# PnakoGENES — GAQET database paths (fill in; written once by pnakogenes_install.sh,
+# never overwritten). Only path keys belong here: clade settings (BUSCO lineage,
+# DeTEnGA database name, analyses) come from the registry profile (--gaqet_profile).
+# An empty value is ignored. Precedence: profile < this file < --gaqet_config < flags.
+
+# OMArk database. Must be the Jul2024 LUCA.h5: the GAQET README warns that the OMArk
+# bundled with GAQET fails with later releases (May 2026).
+#   wget https://omabrowser.org/All.Jul2024/LUCA.h5
+OMARK_db:
+
+# DIAMOND protein databases for PROTHOMOLOGY, as a list of NAME: path, e.g.
+#   - SWISSPROT: /path/to/uniprot_sprot.dmnd
+# Build one with:  diamond makedb --in uniprot_sprot.fasta.gz -d uniprot_sprot
+PROTHOMOLOGY_tags:
+
+# interproscan.sh of InterProScan 5.72, installed from GitHub with its data (needed by
+# DeTEnGA; the conda package has no databases). Its folder is put first on GAQET's PATH.
+# https://github.com/ebi-pf-team/interproscan-docs/blob/v5/docs/HowToDownload.rst
+INTERPROSCAN:

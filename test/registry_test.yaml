@@ -25,6 +25,8 @@ gaqet_profiles:
     PROTHOMOLOGY_tags:
       - SWISSPROT: $PNAKOGENES_TEST/fake_sprot.dmnd
     Intron_Threshold: 100
+  testprofile_nopaths:
+    Analysis: [AGAT, OMARK]
 tools:
   fakepred:
     "1.0": &fakepred

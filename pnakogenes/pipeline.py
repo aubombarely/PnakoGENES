@@ -334,7 +334,7 @@ def assess_item(item: Item, rec: dict, ctx: Context, grun: gaqet.GaqetRun,
     log = ctx.logs / f"{item.label}.GAQET.log"
     ctx.logger.log(f"  [{item.short}] {' '.join(cmd)}")
     t0 = time.monotonic()
-    rc = runner.run_logged(cmd, log, basedir, cuda)
+    rc = runner.run_logged(cmd, log, basedir, cuda, gaqet.path_env(grun.settings))
     stats = gaqet.find_stats(basedir, item.short)
     rec_g = {"reason": reason or None, "runtime_s": round(time.monotonic() - t0, 1),
              "exit_code": rc, "log": str(log), "fingerprint": grun.fingerprint}

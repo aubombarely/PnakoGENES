@@ -21,6 +21,7 @@ def main() -> None:
     if os.environ.get("FAKE_CALLS"):
         with open(os.environ["FAKE_CALLS"], "a") as fh:
             fh.write(f"gaqet {args.s}\n")
+            fh.write(f"ipath {os.environ.get('PATH', '').split(os.pathsep)[0]}\n")
     if os.environ.get("FAKEGAQET_FAIL") == "1":
         raise SystemExit(5)
     cfg = yaml.safe_load(args.YAML.read_text())

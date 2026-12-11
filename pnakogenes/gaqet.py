@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import os
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -12,7 +13,7 @@ from pathlib import Path
 import yaml
 
 from . import runner, utils
-from .registry import Extras, QcSpec, RegistryError, latest_gaqet
+from .registry import Extras, QcSpec, RegistryError, latest_gaqet, pnakogenes_home
 from .utils import ValidationError
 
 ANALYSES = ("AGAT", "BUSCO", "PSAURON", "DETENGA", "OMARK", "PROTHOMOLOGY")
@@ -24,6 +25,9 @@ REQUIRED = {"BUSCO": [("BUSCO_lineages", "--busco_lineages")],
             "DETENGA": [("DETENGA_db", "--detenga_db")],
             "PROTHOMOLOGY": [("PROTHOMOLOGY_tags", "--gaqet_config or the profile")]}
 DONE = "gaqet.done"
+DB_KEYS = ("OMARK_db", "PROTHOMOLOGY_tags", "INTERPROSCAN")   # path keys of the databases file
+DB_FILE = "gaqet_databases.yaml"
+NOT_GAQET_KEYS = ("INTERPROSCAN",)          # used by PnakoGENES, not written to gaqet.yaml
 
 
 # ── Settings ─────────────────────────────────────────────────────────────────
@@ -41,6 +45,27 @@ def _read_config(path: Path, logger: object) -> dict:
         logger.log(f"  WARNING: --gaqet_config keys ignored (set per annotation by "
                    f"PnakoGENES): {', '.join(dropped)}")
     return {k: v for k, v in data.items() if k not in PER_RUN_KEYS}
+
+
+def databases_path() -> Path | None:
+    """$PNAKOGENES_HOME/gaqet_databases.yaml, if the user has one."""
+    path = pnakogenes_home() / DB_FILE
+    return path if path.exists() else None
+
+
+def _read_databases(path: Path) -> dict:
+    """The databases file: path keys only, empty values dropped."""
+    try:
+        data = yaml.safe_load(path.read_text()) or {}
+    except yaml.YAMLError as exc:
+        raise ValidationError(f"{path} is not valid YAML: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValidationError(f"{path} must be a YAML mapping of database paths")
+    other = [k for k in data if k not in DB_KEYS]
+    if other:
+        raise ValidationError(f"{path}: only database paths belong here ({', '.join(DB_KEYS)}); "
+                              f"move {', '.join(other)} to --gaqet_config or the profile")
+    return {k: v for k, v in data.items() if v not in (None, "", [])}
 
 
 def _apply_flags(settings: dict, taxid: str | None, busco_lineages: str | None,
@@ -66,9 +91,11 @@ def _apply_flags(settings: dict, taxid: str | None, busco_lineages: str | None,
 
 def resolve_settings(profile: dict | None, config_path: Path | None, taxid: str | None,
                      busco_lineages: str | None, detenga_db: str | None, skip: str | None,
-                     logger: object) -> dict:
-    """Merge profile < config file < flags into one GAQET settings dict."""
+                     logger: object, databases: Path | None = None) -> dict:
+    """Merge profile < databases file < config file < flags into one GAQET settings dict."""
     settings = {k: v for k, v in (profile or {}).items() if k not in PER_RUN_KEYS}
+    if databases is not None:
+        settings.update(_read_databases(databases))
     if config_path is not None:
         settings.update(_read_config(config_path, logger))
     settings = _apply_flags(settings, taxid, busco_lineages, detenga_db, skip)
@@ -82,17 +109,29 @@ def db_paths(settings: dict) -> list[str]:
     paths = [str(settings["OMARK_db"])] if "OMARK" in analyses and settings.get("OMARK_db") else []
     if "PROTHOMOLOGY" in analyses:
         paths += [str(p) for tag in settings.get("PROTHOMOLOGY_tags") or [] for p in tag.values()]
+    if "DETENGA" in analyses and settings.get("INTERPROSCAN"):
+        paths.append(str(settings["INTERPROSCAN"]))
     return paths
 
 
-def validate_settings(settings: dict) -> None:
+def path_env(settings: dict) -> dict[str, str] | None:
+    """PATH with InterProScan's folder first, when the databases file names it."""
+    ipr = settings.get("INTERPROSCAN")
+    if not ipr:
+        return None
+    return {"PATH": str(Path(str(ipr)).parent) + os.pathsep + os.environ.get("PATH", "")}
+
+
+def validate_settings(settings: dict, databases: Path | None = None) -> None:
     """Every selected analysis has its keys, and every database file exists."""
     if not settings.get("Analysis"):
         raise ValidationError("GAQET 'Analysis' list is empty (all analyses skipped?)")
     for analysis in settings["Analysis"]:
         for key, source in REQUIRED.get(analysis, []):
             if settings.get(key) in (None, "", []):
-                raise ValidationError(f"GAQET {analysis} needs '{key}': supply it with {source}")
+                where = (f"fill it in {databases}" if databases and key in DB_KEYS
+                         else f"supply it with {source}")
+                raise ValidationError(f"GAQET {analysis} needs '{key}': {where}")
     missing = [p for p in db_paths(settings) if not Path(p).exists()]
     if missing:
         raise ValidationError("GAQET database(s) not found: " + ", ".join(missing))
@@ -124,7 +163,8 @@ def write_config(short: str, settings: dict, genome: Path, annotation: Path,
                  basedir: Path, threads: int) -> Path:
     """basedir/gaqet.yaml for one annotation."""
     cfg = {"ID": short, "Assembly": str(genome), "Annotation": str(annotation),
-           "Basedir": str(basedir), "Threads": threads, **settings}
+           "Basedir": str(basedir), "Threads": threads,
+           **{k: v for k, v in settings.items() if k not in NOT_GAQET_KEYS}}
     path = basedir / "gaqet.yaml"
     path.write_text(yaml.safe_dump(cfg, sort_keys=False))
     return path
@@ -237,7 +277,8 @@ def from_args(args: object, extras: Extras, logger: object) -> GaqetRun | None:
         qc = latest_gaqet(extras, args.gaqet_version)
     except RegistryError as exc:
         raise ValidationError(str(exc)) from exc
+    databases = databases_path()
     settings = resolve_settings(profile, config, args.taxid, args.busco_lineages,
-                                args.detenga_db, args.skip_gaqet, logger)
-    validate_settings(settings)
+                                args.detenga_db, args.skip_gaqet, logger, databases)
+    validate_settings(settings, databases)
     return GaqetRun(qc, settings, fingerprint(settings, qc.version))
