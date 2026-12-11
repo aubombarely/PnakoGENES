@@ -78,7 +78,7 @@
   - `check:` commands:
     - helixer `[Helixer.py, --help]`;
     - tiberius `[/usr/bin/python3, /opt/Tiberius/tiberius.py, --help]`;
-    - annevo `[python, -c, "import torch, numba, h5py, torchmetrics, pandas, Bio, BCBio", ]` plus a second check that `{tool_dir}/annotation.py` exists. Run it as `[python, "{tool_dir}/annotation.py", --help]` if that exits 0; otherwise `[test, -f, "{tool_dir}/annotation.py"]`, recorded as a ruling;
+    - annevo `[python, -c, "import os, sys, torch, numba, h5py, torchmetrics, pandas, Bio, BCBio; sys.exit(0 if os.path.isfile('{tool_dir}/annotation.py') else 1)"]`. Check commands are filled with `runner.fill_template` using `{tool_dir}` only;
     - agat `[agat_convert_sp_gxf2gxf.pl, --help]`;
     - gaqet `[GAQET, -v]`.
   - Comments mark the values to confirm while building in Task 6 (image tags, ANNEVO model source).
@@ -129,9 +129,11 @@
   - CLI `--check_tools TOOL:VERSION[,TOOL:VERSION…]`: runs the checks for those tools, plus the default post-processing steps and the latest GAQET when `gaqet` is named; prints `tool version: OK|FAILED`; exits 0, or 2 on any failure.
   - `--check_registry` also runs every check.
   - `prepare` runs the checks for the items' tools, their steps and the GAQET run, after `check_paths` and before the GPU check.
+  - **Not installed:** when `check_paths` finds missing paths under `pnakogenes_home()`, the error adds: `tools not installed in <home>: run scripts/pnakogenes_install.sh --<tool> <version>, or use --registry for another registry`.
 
 - [ ] **Step 1: Write failing tests.** `registry_test.yaml` gives `fakepred 1.0` and `fake_agat` the check `[python3, $PNAKOGENES_TEST/fake_check.py]`.
   - `test_failed_check_stops_before_prediction`: with `FAKECHECK_FAIL=1`, a run exits 2, stderr contains `fake check failed` and `fakepred 1.0`, and `$FAKE_CALLS` has no `pred` line.
+  - `test_not_installed_hint`: with `--registry registry/default.yaml`, `PNAKOGENES_HOME` an empty temp dir and `--run annevo:2.3.3:Magnoliopsida`, the run exits 2 and stderr contains `pnakogenes_install.sh --annevo 2.3.3`.
   - `test_check_tools_cli`: `--check_tools fakepred:1.0` exits 0 and prints `fakepred 1.0: OK`. With `FAKECHECK_FAIL=1` it exits 2. An unknown `nope:1` exits 2, naming the versions available.
   - `test_salvia_unchanged`: `--registry registry/salvia.yaml --dry_run` with `--run helixer:0.3.8:land_plant` on the test genome prints a predict line equal to v0.2.1's (`exec --nv --bind /data <image> Helixer.py …`, with no extra `--bind` beyond the runtime binds, which only appear when they exist). It runs no check. Skip the test if the salvia paths are missing, as on a laptop, and instead assert on `wrap_runtime` output built from the salvia spec.
 - [ ] **Step 2: Run.** Expected: FAIL.
