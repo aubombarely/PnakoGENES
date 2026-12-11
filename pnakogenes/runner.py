@@ -50,12 +50,18 @@ def fill_template(template: list[str], values: dict[str, str]) -> list[str]:
     return [string.Formatter().vformat(arg, (), values) for arg in template]
 
 
+def conda_prefix_args(env: str) -> list[str]:
+    """['-p', path] for an env given by path (installer layout), else ['-n', name]."""
+    return ["-p", env] if "/" in env else ["-n", env]
+
+
 def wrap_runtime(spec: ToolSpec | StepSpec | QcSpec, command: list[str], container_exe: str) -> list[str]:
     """Prefix the command for its runtime (container image, conda env or none)."""
     if spec.runtime == "container":
         return [container_exe, *spec.container_args, str(spec.image), *command]
     if spec.runtime == "conda":
-        return ["conda", "run", "--no-capture-output", "-n", str(spec.conda_env), *command]
+        return ["conda", "run", "--no-capture-output", *conda_prefix_args(str(spec.conda_env)),
+                *command]
     return command
 
 

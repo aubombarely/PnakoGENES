@@ -1,0 +1,170 @@
+# PnakoGENES registry — default: tools installed per user by scripts/pnakogenes_install.sh
+#
+# Every path is under $PNAKOGENES_HOME (default ~/pnakogenes_tools), following the
+# installer's layout. Conda envs are given by path (conda run -p). GAQET database
+# paths are NOT here: they go in $PNAKOGENES_HOME/gaqet_databases.yaml.
+# Each entry's 'check:' is its smoke test, run by the installer and before every run.
+# For the shared Salvia install use --registry registry/salvia.yaml.
+# Schema: registry/README.md.  Model facts: from each tool's official README.
+
+registry_version: 1
+
+# ── Post-processing ──────────────────────────────────────────────────────────
+# Applied to every raw annotation (predictions and --reference_gff) before it is
+# written to results/ and assessed. A tool can override with its own
+# 'postprocess: [...]' (an empty list switches it off).
+postprocess:
+  agat_gxf2gxf:
+    version: "1.7.0"
+    runtime: conda
+    conda_env: $PNAKOGENES_HOME/envs/pnakogenes_agat_v1.7.0
+    check: [agat_convert_sp_gxf2gxf.pl, --help]
+    command: [agat_convert_sp_gxf2gxf.pl, -g, "{raw}", -o, "{output}"]
+    citation: "Dainat, J., Cannoodt, R., Soares, A., García Ruano, D., Hereñú, D. et al. NBISweden/AGAT. Zenodo. https://doi.org/10.5281/zenodo.3552717 (concept DOI, checked on DataCite 2026-12-11)"
+postprocess_default: [agat_gxf2gxf]
+
+# ── Quality assessment (GAQET) ───────────────────────────────────────────────
+qc:
+  gaqet:
+    "1.17.6":
+      runtime: conda
+      conda_env: $PNAKOGENES_HOME/envs/pnakogenes_gaqet_v1.17.6
+      check: [GAQET, -v]
+      command: [GAQET, --YAML, "{config}", -s, "{label}"]
+      plot_command: [GAQET_PLOT, -i, "{table}", -o, "{figure}"]
+      disk_factor: 2.0          # × genome size per assessment — VERIFY
+      citation: "GAQET, https://github.com/victorgcb1987/GAQET2"
+
+# Clade settings only (names, not paths), in GAQET's own YAML keys. ID, Assembly, Annotation, Basedir and
+# Threads are always set by PnakoGENES per annotation.
+gaqet_profiles:
+  embryophyta:
+    Analysis: [AGAT, BUSCO, PSAURON, DETENGA, OMARK, PROTHOMOLOGY]
+    BUSCO_lineages: [embryophyta_odb12]         # VERIFY name accepted by GAQET 1.17.6 (odb10?)
+    DETENGA_db: rexdb-plant
+    Intron_Threshold: 100
+
+tools:
+
+  # ── Helixer ────────────────────────────────────────────────────────────────
+  # https://github.com/weberlab-hhu/Helixer — lineage models v0.3 (2022-12-30);
+  # --subsequence-length per the README's per-lineage recommendation.
+  helixer:
+    "0.3.8": &helixer
+      runtime: container
+      image: $PNAKOGENES_HOME/images/helixer_v0.3.8.sif
+      container_args: [exec, --nv]          # binds are added at run time
+      check: [Helixer.py, --help]
+      command: [Helixer.py, --fasta-path, "{genome}", --species, "{species}",
+                --model-filepath, "{model_path}",
+                --subsequence-length, "{subsequence_length}",
+                --gff-output-path, "{output}"]
+      output_format: gff3
+      disk_factor: 3.0          # × genome size in workdir (h5 intermediates) — VERIFY
+      citation: "Holst, F., Bolger, A., Kindel, F. et al., 2025. Helixer: ab initio prediction of primary eukaryotic gene models combining deep learning and a hidden Markov model. Nature Methods, 23(4), 732-739. https://doi.org/10.1038/s41592-025-02939-1"
+      models:
+        vertebrate:
+          description: "Vertebrates (vertebrate_v0.3_m_0080.h5)"
+          files: {model_path: $PNAKOGENES_HOME/models/helixer/vertebrate/vertebrate_v0.3_m_0080.h5}
+          params: {subsequence_length: 213840}
+        invertebrate:
+          description: "Invertebrates (invertebrate_v0.3_m_0100.h5)"
+          files: {model_path: $PNAKOGENES_HOME/models/helixer/invertebrate/invertebrate_v0.3_m_0100.h5}
+          params: {subsequence_length: 213840}
+        land_plant:
+          description: "Land plants (land_plant_v0.3_a_0080.h5)"
+          files: {model_path: $PNAKOGENES_HOME/models/helixer/land_plant/land_plant_v0.3_a_0080.h5}
+          params: {subsequence_length: 106920}
+        fungi:
+          description: "Fungi (fungi_v0.3_a_0100.h5)"
+          files: {model_path: $PNAKOGENES_HOME/models/helixer/fungi/fungi_v0.3_a_0100.h5}
+          params: {subsequence_length: 21384}
+
+  # ── Tiberius ───────────────────────────────────────────────────────────────
+  # https://github.com/Gaius-Augustus/Tiberius — model_cfg names as in v2.0.9
+  # model_cfg/README.md. The image is called directly with --nv: Tiberius's own
+  # --singularity launcher fails on Salvia (setuid Apptainer rejects --nvccli).
+  # Weights are downloaded on first use of each model (needs internet).
+  # Output format is taken from the --out extension (.gff3).
+  tiberius:
+    "2.0.9":
+      runtime: container
+      image: $PNAKOGENES_HOME/images/tiberius_v2.0.9.sif
+      container_args: [run, --nv, --cleanenv]   # binds are added at run time
+      check: [/usr/bin/python3, /opt/Tiberius/tiberius.py, --help]
+      command: [/usr/bin/python3, /opt/Tiberius/tiberius.py, --genome, "{genome}",
+                --model_cfg, "{model_cfg}", --out, "{output}"]
+      output_format: gff3
+      disk_factor: 1.0          # VERIFY after a real run
+      citation: "Gabriel, L., Becker, F., Hoff, K.J. and Stanke, M., 2024. Tiberius: end-to-end deep learning with an HMM for gene prediction. Bioinformatics, 40(12), btae685. https://doi.org/10.1093/bioinformatics/btae685"
+      models:
+        vertebrates:
+          description: "Vertebrata, incl. birds/fish/reptiles; preferred over mammalia for non-mammals"
+          params: {model_cfg: vertebrates}
+        mammalia_nosoftmasking_v2:
+          description: "Mammalia, unmasked genome"
+          params: {model_cfg: mammalia_nosofttmasking_v2}   # upstream file name has 'softt'
+        mammalia_softmasking_v2:
+          description: "Mammalia, soft-masked genome required"
+          params: {model_cfg: mammalia_softmasking_v2}
+          softmasking: true
+        angiosperms:
+          description: "Mesangiospermae"
+          params: {model_cfg: angiosperms}
+        chlorophyta:
+          description: "Chlorophyta"
+          params: {model_cfg: chlorophyta}
+        diatoms:
+          description: "Bacillariophyta"
+          params: {model_cfg: diatoms}
+        fungi:
+          description: "Fungi"
+          params: {model_cfg: fungi}
+        insecta:
+          description: "Insecta"
+          params: {model_cfg: insecta}
+
+  # ── ANNEVO ─────────────────────────────────────────────────────────────────
+  # https://github.com/xjtu-omics/ANNEVO — v2.3.3 = commit 42c920f (untagged).
+  # -l sets the segment length; the README strongly
+  # recommends --overlap_pred for Mammalia and Actinopteri.
+  annevo:
+    "2.3.3":
+      runtime: conda
+      conda_env: $PNAKOGENES_HOME/envs/pnakogenes_annevo_v2.3.3
+      tool_dir: $PNAKOGENES_HOME/sw/ANNEVO_v2.3.3
+      check: [python, -c, "import os, sys, torch, numba, h5py, torchmetrics, pandas, Bio, BCBio; sys.exit(0 if os.path.isfile('{tool_dir}/annotation.py') else 1)"]
+      command: [python, "{tool_dir}/annotation.py", -g, "{genome}", -m, "{model_path}",
+                -l, "{lineage}", -o, "{output}", --batch_size, "{batch_size}",
+                -t, "{threads}"]
+      defaults: {batch_size: 32}
+      output_format: gff3
+      disk_factor: 1.0          # VERIFY after a real run
+      citation: "Zhang, P., Xu, T., Wang, S., Yang, X. et al., 2026. Highly accurate ab initio gene annotation with ANNEVO. Nature Methods, 23(4), 740-748. https://doi.org/10.1038/s41592-026-03036-7"
+      models:
+        Aves:
+          description: "Birds"
+          files: {model_path: $PNAKOGENES_HOME/models/annevo/2.3.3/ANNEVO_Aves.pt}
+          params: {lineage: Aves}
+        Mammalia:
+          description: "Mammals (runs with --overlap_pred)"
+          files: {model_path: $PNAKOGENES_HOME/models/annevo/2.3.3/ANNEVO_Mammalia.pt}
+          params: {lineage: Mammalia}
+          extra_args: [--overlap_pred]
+        Actinopteri:
+          description: "Ray-finned fishes (runs with --overlap_pred)"
+          files: {model_path: $PNAKOGENES_HOME/models/annevo/2.3.3/ANNEVO_Actinopteri.pt}
+          params: {lineage: Actinopteri}
+          extra_args: [--overlap_pred]
+        Insecta:
+          description: "Insects"
+          files: {model_path: $PNAKOGENES_HOME/models/annevo/2.3.3/ANNEVO_Insecta.pt}
+          params: {lineage: Insecta}
+        Magnoliopsida:
+          description: "Flowering plants (NCBI Magnoliopsida = all angiosperms)"
+          files: {model_path: $PNAKOGENES_HOME/models/annevo/2.3.3/ANNEVO_Magnoliopsida.pt}
+          params: {lineage: Magnoliopsida}
+        Fungi:
+          description: "Fungi"
+          files: {model_path: $PNAKOGENES_HOME/models/annevo/2.3.3/ANNEVO_Fungi.pt}
+          params: {lineage: Fungi}

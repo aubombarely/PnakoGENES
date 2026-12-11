@@ -7,12 +7,16 @@ See registry/README.md for the schema.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
 
 ENV_VAR = "PNAKOGENES_REGISTRY"
+HOME_VAR = "PNAKOGENES_HOME"
+HOME_DEFAULT = "~/pnakogenes_tools"
+_HOME_REF = re.compile(r"\$\{PNAKOGENES_HOME\}|\$PNAKOGENES_HOME(?![A-Za-z0-9_])")
 RUNTIMES = ("container", "conda", "local")
 
 
@@ -45,6 +49,7 @@ class ToolSpec:
     models: dict[str, ModelSpec] = field(default_factory=dict)
     postprocess: list[str] | None = None     # None → the registry's default steps
     disk_factor: float = 1.0                 # workdir space needed, × genome size
+    check: list[str] | None = None           # smoke-test command (v0.3.0)
 
 
 @dataclass(frozen=True)
@@ -58,6 +63,7 @@ class StepSpec:
     container_args: list[str]
     conda_env: str | None
     citation: str
+    check: list[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -72,6 +78,7 @@ class QcSpec:
     conda_env: str | None
     citation: str
     disk_factor: float
+    check: list[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -89,9 +96,18 @@ class RegistryError(ValueError):
 
 # ── Loading ──────────────────────────────────────────────────────────────────
 def default_registry_path(repo_root: Path) -> Path:
-    """Registry from $PNAKOGENES_REGISTRY, else the bundled Salvia registry."""
+    """Registry from $PNAKOGENES_REGISTRY, else registry/default.yaml (installer layout)."""
     env = os.environ.get(ENV_VAR)
-    return Path(env) if env else repo_root / "registry" / "salvia.yaml"
+    return Path(env) if env else repo_root / "registry" / "default.yaml"
+
+
+def pnakogenes_home() -> Path:
+    """Where pnakogenes_install.sh puts the tools: $PNAKOGENES_HOME, else ~/pnakogenes_tools.
+
+    Always absolute and normalised, so the installer and the runner agree.
+    """
+    raw = os.environ.get(HOME_VAR) or HOME_DEFAULT
+    return Path(os.path.abspath(os.path.expanduser(raw)))
 
 
 def load_registry(path: Path) -> dict[str, dict[str, ToolSpec]]:
@@ -119,15 +135,21 @@ def _parse_tool(tool: str, version: str, spec: dict) -> ToolSpec:
               for name, m in spec["models"].items()}
     return ToolSpec(
         tool=tool, version=version, runtime=runtime,
-        command=[os.path.expandvars(str(c)) for c in spec["command"]],
+        command=_expand_list(spec["command"]),
         output_format=spec.get("output_format", "gff3"),
         image=_expand(spec.get("image")),
         container_args=[str(c) for c in spec.get("container_args", [])],
-        conda_env=spec.get("conda_env"), tool_dir=_expand_dir(spec.get("tool_dir")),
+        conda_env=_expand(spec.get("conda_env")), tool_dir=_expand_dir(spec.get("tool_dir")),
         defaults={k: str(v) for k, v in (spec.get("defaults") or {}).items()},
         citation=spec.get("citation", ""), models=models,
         postprocess=_optional_list(spec.get("postprocess")),
-        disk_factor=float(spec.get("disk_factor", 1.0)))
+        disk_factor=float(spec.get("disk_factor", 1.0)),
+        check=_optional_check(spec.get("check")))
+
+
+def _optional_check(value: object) -> list[str] | None:
+    """A check command, expanded; None when absent."""
+    return None if value is None else _expand_list(value)
 
 
 def _check_runtime(where: str, spec: dict) -> None:
@@ -147,8 +169,16 @@ def _optional_list(value: object) -> list[str] | None:
 
 
 def _expand(path: str | None) -> str | None:
-    """Expand ~ and $VARS so per-user installs (e.g. ~/00_software) work."""
-    return os.path.expandvars(os.path.expanduser(path)) if path else path
+    """Expand ~, $PNAKOGENES_HOME (with its default) and $VARS in a registry value."""
+    if not path:
+        return path
+    path = _HOME_REF.sub(lambda _m: str(pnakogenes_home()), path)
+    return os.path.expandvars(os.path.expanduser(path))
+
+
+def _expand_list(values: object) -> list[str]:
+    """_expand every item of a command list."""
+    return [str(_expand(str(v))) for v in values or []]
 
 
 def _expand_dir(path: str | None) -> str | None:
@@ -236,8 +266,9 @@ def _runtime_fields(spec: dict) -> dict:
     return {"runtime": spec["runtime"],
             "image": _expand(spec.get("image")),
             "container_args": [str(c) for c in spec.get("container_args", [])],
-            "conda_env": spec.get("conda_env"),
-            "citation": spec.get("citation", "")}
+            "conda_env": _expand(spec.get("conda_env")),
+            "citation": spec.get("citation", ""),
+            "check": _optional_check(spec.get("check"))}
 
 
 def _parse_step(name: str, spec: dict) -> StepSpec:
@@ -246,7 +277,7 @@ def _parse_step(name: str, spec: dict) -> StepSpec:
     if not spec.get("command"):
         raise RegistryError(f"postprocess {name}: needs 'command'")
     return StepSpec(name=name, version=str(spec.get("version", "")),
-                    command=[os.path.expandvars(str(c)) for c in spec["command"]],
+                    command=_expand_list(spec["command"]),
                     **_runtime_fields(spec))
 
 
@@ -256,8 +287,8 @@ def _parse_qc(version: str, spec: dict) -> QcSpec:
     if not spec.get("command") or not spec.get("plot_command"):
         raise RegistryError(f"gaqet {version}: needs 'command' and 'plot_command'")
     return QcSpec(version=version,
-                  command=[os.path.expandvars(str(c)) for c in spec["command"]],
-                  plot_command=[os.path.expandvars(str(c)) for c in spec["plot_command"]],
+                  command=_expand_list(spec["command"]),
+                  plot_command=_expand_list(spec["plot_command"]),
                   disk_factor=float(spec.get("disk_factor", 1.0)),
                   **_runtime_fields(spec))
 

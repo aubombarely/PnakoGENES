@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Tests for v0.3.0 registry features: $PNAKOGENES_HOME, envs by path, check commands."""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+TEST = Path(__file__).resolve().parent
+ROOT = TEST.parent
+sys.path.insert(0, str(ROOT))
+os.environ["PNAKOGENES_TEST"] = str(TEST)
+
+from pnakogenes import registry, runner  # noqa: E402
+
+DEFAULT = ROOT / "registry" / "default.yaml"
+TOOL = ("tools:\n  x:\n    '1':\n      runtime: local\n      command: [a]\n"
+        "      models: {m: {}}\n")
+
+
+def temp_registry(text: str) -> Path:
+    with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as fh:
+        fh.write(text)
+    return Path(fh.name)
+
+
+def no_home() -> dict:
+    return {k: v for k, v in os.environ.items() if k != "PNAKOGENES_HOME"}
+
+
+class TestHome(unittest.TestCase):
+    """pnakogenes_home and its expansion in registry values."""
+
+    def test_home_default_and_env(self) -> None:
+        with mock.patch.dict(os.environ, no_home(), clear=True):
+            self.assertEqual(registry.pnakogenes_home(),
+                             Path("~/pnakogenes_tools").expanduser())
+            reg = registry.load_registry(temp_registry(
+                TOOL.replace("runtime: local", "runtime: local\n      tool_dir: $PNAKOGENES_HOME/sw/X")))
+            self.assertEqual(reg["x"]["1"].tool_dir, str(registry.pnakogenes_home() / "sw" / "X"))
+        with mock.patch.dict(os.environ, {"PNAKOGENES_HOME": "rel/dir/"}):
+            self.assertEqual(registry.pnakogenes_home(), Path.cwd() / "rel" / "dir")
+
+
+class TestRuntime(unittest.TestCase):
+    """Conda envs by path and check commands."""
+
+    def spec(self, env: str) -> registry.ToolSpec:
+        text = TOOL.replace("runtime: local", f"runtime: conda\n      conda_env: {env}")
+        return registry.load_registry(temp_registry(text))["x"]["1"]
+
+    def test_conda_env_by_path(self) -> None:
+        cmd = runner.wrap_runtime(self.spec("/h/envs/pnakogenes_annevo_v2.3.3"), ["a"], "apptainer")
+        self.assertEqual(cmd, ["conda", "run", "--no-capture-output", "-p",
+                               "/h/envs/pnakogenes_annevo_v2.3.3", "a"])
+        self.assertEqual(runner.wrap_runtime(self.spec("GAQET"), ["a"], "apptainer")[3:5],
+                         ["-n", "GAQET"])
+
+    def test_check_field_parsed(self) -> None:
+        text = TOOL.replace("runtime: local", "runtime: local\n      check: [python, -c, 'import numba']")
+        self.assertEqual(registry.load_registry(temp_registry(text))["x"]["1"].check,
+                         ["python", "-c", "import numba"])
+        self.assertIsNone(registry.load_registry(temp_registry(TOOL))["x"]["1"].check)
+
+
+class TestDefaultYaml(unittest.TestCase):
+    """The shipped default registry follows the installer layout."""
+
+    def test_default_registry_is_default_yaml(self) -> None:
+        env = {k: v for k, v in os.environ.items() if k != registry.ENV_VAR}
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(registry.default_registry_path(ROOT), DEFAULT)
+
+    def test_default_yaml_layout(self) -> None:
+        with mock.patch.dict(os.environ, {"PNAKOGENES_HOME": "/h"}):
+            reg = registry.load_registry(DEFAULT)
+            extras = registry.load_extras(DEFAULT)
+        self.assertEqual(reg["annevo"]["2.3.3"].conda_env, "/h/envs/pnakogenes_annevo_v2.3.3")
+        self.assertEqual(reg["helixer"]["0.3.8"].image, "/h/images/helixer_v0.3.8.sif")
+        self.assertEqual(extras.steps["agat_gxf2gxf"].conda_env, "/h/envs/pnakogenes_agat_v1.7.0")
+        self.assertEqual(extras.gaqet["1.17.6"].conda_env, "/h/envs/pnakogenes_gaqet_v1.17.6")
+        specs = [s for v in reg.values() for s in v.values()]
+        for s in specs + list(extras.steps.values()) + list(extras.gaqet.values()):
+            self.assertTrue(s.check, s)
+            self.assertNotIn("/data", s.container_args)
+        for prof in extras.profiles.values():
+            self.assertFalse({"OMARK_db", "PROTHOMOLOGY_tags"} & set(prof))
+
+
+if __name__ == "__main__":
+    unittest.main()
