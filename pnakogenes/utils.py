@@ -9,7 +9,6 @@ import platform
 import resource
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 from .log import Logger
@@ -28,17 +27,13 @@ def setup_output_dirs(base: Path) -> tuple[Path, Path, Path]:
     return dirs
 
 
-def checkpoint(path: Path, label: str, force: bool, logger: Logger) -> bool:
-    """True (and log it) if path exists and is non-empty and force is off."""
-    if not force and path.exists() and path.stat().st_size > 0:
-        logger.log(f"  [checkpoint] {label} — {path.name} already exists, skipping")
-        return True
-    return False
-
-
 def partial_path(final: Path) -> Path:
-    """Where a step writes before its output is known to be complete."""
-    return final.with_name(final.name + ".partial")
+    """Where a step writes before its output is known to be complete.
+
+    The extension is kept (x.gff3 → x.partial.gff3) because some tools, e.g.
+    Tiberius, choose the output format from the file extension.
+    """
+    return final.with_name(f"{final.stem}.partial{final.suffix}")
 
 
 def promote(final: Path) -> None:
@@ -53,26 +48,6 @@ def discard_partial(final: Path) -> bool:
         part.unlink()
         return True
     return False
-
-
-def validate_inputs(pairs: list[tuple[str, Path]]) -> None:
-    """Exit with an error for every (flag, path) that does not exist."""
-    ok = True
-    for flag, path in pairs:
-        if not path.exists():
-            print(f"ERROR: {flag} not found: {path}", file=sys.stderr)
-            ok = False
-    if not ok:
-        sys.exit(1)
-
-
-def require_executable(name: str) -> str:
-    """Return the full path of an executable or exit with an install hint."""
-    exe = shutil.which(name)
-    if exe is None:
-        print(f"ERROR: '{name}' not found in PATH.", file=sys.stderr)
-        sys.exit(1)
-    return exe
 
 
 # ── Checksums and versions ───────────────────────────────────────────────────

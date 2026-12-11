@@ -119,7 +119,7 @@ class TestPartialHelpers(unittest.TestCase):
     def test_partial_helpers(self) -> None:
         final = Path(tempfile.mkdtemp()) / "x.gff3"
         part = utils.partial_path(final)
-        self.assertEqual(part.name, "x.gff3.partial")
+        self.assertEqual(part.name, "x.partial.gff3")
         part.write_text("data")
         utils.promote(final)
         self.assertTrue(final.exists())

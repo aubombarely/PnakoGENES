@@ -5,29 +5,14 @@ from __future__ import annotations
 import argparse
 import sys
 import time
-from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from . import VERSION, checks, registry, runner, utils
+from . import VERSION, checks, pipeline, plan, preflight, registry, runner, utils
 from .log import Logger, open_log, print_quote
-from .registry import ModelSpec, RegistryError, ToolSpec
+from .registry import RegistryError, ToolSpec
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-
-
-@dataclass
-class Run:
-    """Everything one prediction needs, resolved from the arguments."""
-    spec: ToolSpec
-    model: ModelSpec
-    genome: Path
-    gpu: int | None
-    results: Path
-    workdir: Path
-    logs: Path
-    output: Path
-    label: str
 
 
 # ── Arguments ────────────────────────────────────────────────────────────────
@@ -35,10 +20,16 @@ def build_parser() -> argparse.ArgumentParser:
     """Define the command-line interface."""
     ap = argparse.ArgumentParser(
         prog="PnakoGENES",
-        description="Run a deep-learning ab initio gene predictor (Helixer, Tiberius, "
-                    "ANNEVO, ...) chosen by tool, version and model from a registry, "
-                    "and record full provenance.")
+        description="Run one or several deep-learning ab initio gene predictors (Helixer, "
+                    "Tiberius, ANNEVO, ...) on one genome, normalise the GFF3s, assess them "
+                    "with GAQET and record full provenance.")
     ap.add_argument("--genome", type=Path, help="Genome FASTA (plain text)")
+    ap.add_argument("--run", action="append", metavar="TOOL:VERSION:MODEL",
+                    help="A prediction to run; repeat for several (e.g. --run "
+                         "helixer:0.3.8:land_plant --run tiberius:2.0.9:angiosperms)")
+    ap.add_argument("--reference_gff", action="append", metavar="LABEL=FILE",
+                    help="An existing annotation to post-process and assess alongside the "
+                         "predictions; repeatable")
     ap.add_argument("--tool", help="Predictor name, e.g. helixer, tiberius, annevo")
     ap.add_argument("--tool_version", help="Predictor version as listed by --list, e.g. 0.3.8")
     ap.add_argument("--model", help="Model name as listed by --list, e.g. vertebrate")
@@ -59,25 +50,24 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Run even if the GPU already has memory in use or load")
     ap.add_argument("--skip_softmask_check", action="store_true",
                     help="Do not stop when a soft-masking model gets an unmasked genome")
+    ap.add_argument("--no_postprocess", action="store_true",
+                    help="Do not post-process (AGAT); the raw output becomes the final GFF3")
+    ap.add_argument("--microexon_max", type=int, default=6,
+                    help="Internal exons of this length or shorter count as micro-exons "
+                         "(default: 6)")
+    ap.add_argument("--min_seqid_overlap", type=float, default=0.01,
+                    help="Minimum fraction of a --reference_gff's sequence IDs that must be "
+                         "in the genome (default: 0.01; 0.0 disables the check)")
+    ap.add_argument("--skip_disk_check", action="store_true",
+                    help="Run even if the free disk space looks too small")
     ap.add_argument("--force", action="store_true",
-                    help="Rerun even if the output already exists")
+                    help="Rerun every step even if its output already exists")
     ap.add_argument("--dry_run", action="store_true",
                     help="Validate inputs and print the command, then exit without running it")
     ap.add_argument("--disable_co2_tracking", action="store_true",
                     help="Disable carbon footprint tracking even if codecarbon is installed")
     ap.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     return ap
-
-
-def parse_gpu(value: str | None) -> int | None:
-    """'none' → None, a non-negative integer → int; exit otherwise."""
-    if value is None:
-        sys.exit("ERROR: --gpu is required (an index such as 0, or 'none')")
-    if value.lower() == "none":
-        return None
-    if not value.isdigit():
-        sys.exit(f"ERROR: --gpu must be an index such as 0 or 'none', got '{value}'")
-    return int(value)
 
 
 # ── Registry commands ────────────────────────────────────────────────────────
@@ -115,122 +105,55 @@ def check_registry(reg: dict[str, dict[str, ToolSpec]], extras: registry.Extras)
     return status
 
 
-# ── Run setup ────────────────────────────────────────────────────────────────
-def prepare_run(args: argparse.Namespace, reg: dict[str, dict[str, ToolSpec]]) -> Run:
-    """Resolve the specs, validate inputs and create the output layout."""
-    for flag in ("genome", "tool", "tool_version", "model", "output"):
+# ── Setup ────────────────────────────────────────────────────────────────────
+def prepare(args: argparse.Namespace, reg: dict[str, dict[str, ToolSpec]],
+            extras: registry.Extras) -> tuple[pipeline.Context, list[plan.Item], dict]:
+    """Validate everything and resolve the items; raise ValidationError on any problem."""
+    for flag in ("genome", "output"):
         if getattr(args, flag) is None:
-            sys.exit(f"ERROR: --{flag} is required (see --help, or --list for choices)")
-    try:
-        spec, model = registry.resolve(reg, args.tool, args.tool_version, args.model)
-    except RegistryError as exc:
-        sys.exit(f"ERROR: {exc}")
+            raise utils.ValidationError(f"--{flag} is required (see --help)")
     genome = args.genome.resolve()
-    utils.validate_inputs([("--genome", genome)])
-    gpu = parse_gpu(args.gpu)
-    results, workdir, logs = utils.setup_output_dirs(args.output.resolve())
-    output = results / runner.output_name(genome, spec, model)
-    label = output.name.removesuffix(f".{spec.output_format}")
-    return Run(spec, model, genome, gpu, results, workdir, logs, output, label)
-
-
-def build_command(args: argparse.Namespace, run: Run) -> list[str]:
-    """Fill the registry template and wrap it for the tool's runtime."""
-    species = args.species or runner.genome_stem(run.genome)
-    values = runner.substitutions(run.spec, run.model, run.genome, run.output,
-                                  species, args.threads)
-    try:
-        inner = runner.fill_template(run.spec.command + run.model.extra_args, values)
-    except KeyError as exc:
-        sys.exit(f"ERROR: {exc.args[0]}")
-    return runner.wrap_runtime(run.spec, inner, args.container_exe)
-
-
-def preflight(args: argparse.Namespace, run: Run, logger: Logger) -> checks.GenomeInfo:
-    """Genome, soft-masking, registry-path and GPU checks; exit on failure."""
-    missing = registry.missing_paths_for(run.spec, run.model)
-    if missing:
-        sys.exit("ERROR: registry paths not found:\n  " + "\n  ".join(missing))
-    info = checks.scan_genome(run.genome)
+    if not genome.exists():
+        raise utils.ValidationError(f"--genome not found: {genome}")
+    gpu = preflight.parse_gpu(args.gpu)
+    base = args.output.resolve()
+    results, workdir, logs = base / "results", base / "workdir", base / "logs"
+    items = plan.build_items(args, reg, extras, genome, results, workdir)
+    logger = Logger()
+    info = checks.scan_genome(genome)
     logger.log(f"  Genome       : {len(info.seqids):,} sequences; soft-masked "
                f"{info.softmask_frac * 100:.1f}% of first {info.n_bases_scanned:,} bp")
-    problem = checks.softmask_problem(info, run.model.softmasking)
-    if problem and not args.skip_softmask_check:
-        sys.exit(f"ERROR: {problem}")
-    if run.gpu is not None:
-        usable, desc = checks.gpu_status(run.gpu)
-        logger.log(f"  GPU          : {desc}")
-        if not usable and not (args.allow_busy_gpu and "BUSY" in desc):
-            sys.exit(f"ERROR: {desc}. Choose another --gpu or pass --allow_busy_gpu.")
-    return info
+    ctx = pipeline.Context(args, genome, info, results, workdir, logs, gpu, extras, logger)
+    preflight.check_paths(items)
+    preflight.check_softmasking(items, info, args.skip_softmask_check)
+    preflight.check_references(items, info, args.min_seqid_overlap)
+    if any(i.kind == "prediction" for i in items):
+        preflight.check_gpu(gpu, args.allow_busy_gpu, logger)
+    disk = preflight.check_disk(items, args, genome, base, [], logger)
+    return ctx, items, disk
 
 
-# ── Run ──────────────────────────────────────────────────────────────────────
-def log_plan(run: Run, cmd: list[str], logger: Logger) -> None:
-    """Log what will run."""
-    logger.log(f"  Tool         : {run.spec.tool} {run.spec.version} ({run.spec.runtime})")
-    logger.log(f"  Model        : {run.model.name} — {run.model.description}")
-    logger.log(f"  Genome       : {run.genome}")
-    logger.log(f"  GPU          : {'none' if run.gpu is None else run.gpu}")
-    logger.log(f"  Output       : {run.output}")
-    logger.log(f"  Command      : {' '.join(cmd)}")
+def log_plan(items: list[plan.Item], ctx: pipeline.Context) -> None:
+    """Log every item and what will be run for it."""
+    for n, item in enumerate(items, 1):
+        steps = ", ".join(s.name for s in item.steps) or "none"
+        ctx.logger.log(f"  [{n}] {item.short}  →  {item.final}")
+        if item.kind == "prediction":
+            cmd = pipeline.predictor_command(item, ctx, utils.partial_path(item.raw))
+            ctx.logger.log(f"      predict : {' '.join(cmd)}")
+        else:
+            ctx.logger.log(f"      input   : {item.raw}")
+        ctx.logger.log(f"      post-processing: {steps}")
 
 
-def execute(run: Run, cmd: list[str], info: checks.GenomeInfo, logger: Logger) -> dict:
-    """Run the predictor and check its output; return the result record."""
-    tool_log = run.logs / f"{run.label}.tool.log"
-    started = datetime.now().isoformat(timespec="seconds")
-    t0 = time.monotonic()
-    rc = runner.run_predictor(cmd, run.gpu, tool_log, cwd=run.workdir)
-    record = {"start": started, "end": datetime.now().isoformat(timespec="seconds"),
-              "runtime_s": round(time.monotonic() - t0, 1), "exit_code": rc,
-              "tool_log": str(tool_log)}
-    if rc != 0 or not run.output.exists() or run.output.stat().st_size == 0:
-        logger.log(f"  FAILED (exit {rc}) — see {tool_log}")
-        return record | {"status": "failed"}
-    summary = checks.gff_summary(run.output)
-    foreign = checks.foreign_seqids(summary["seqids"], info.seqids)
-    if foreign:
-        logger.log(f"  WARNING: {len(foreign)} seqIDs in the output are not in the genome, "
-                   f"e.g. {', '.join(foreign[:3])}")
-    counts = summary["feature_counts"]
-    logger.log(f"  Done: {counts.get('gene', 0):,} genes, {counts.get('mRNA', 0):,} mRNAs")
-    return record | {"status": "ok", "feature_counts": counts,
-                     "n_output_seqids": len(summary["seqids"]), "foreign_seqids": foreign}
-
-
-def provenance(args: argparse.Namespace, run: Run, cmd: list[str],
-               info: checks.GenomeInfo, logger: Logger) -> dict:
-    """Checksums and versions that identify exactly what ran."""
-    logger.log("  Computing checksums for the provenance record")
-    image = run.spec.image
-    return {
-        "tool": run.spec.tool, "tool_version": run.spec.version, "runtime": run.spec.runtime,
-        "image": image, "image_sha256": utils.file_digest(Path(image)) if image else None,
-        "conda_env": run.spec.conda_env, "tool_dir": run.spec.tool_dir,
-        "model": run.model.name, "model_description": run.model.description,
-        "model_params": run.model.params,
-        "model_files": {k: {"path": v, "md5": utils.file_digest(Path(v), "md5")}
-                        for k, v in run.model.files.items()},
-        "genome": str(run.genome), "genome_sha256": utils.file_digest(run.genome),
-        "genome_n_seqs": len(info.seqids),
-        "genome_softmask_frac": round(info.softmask_frac, 4),
-        "gpu": run.gpu, "gpu_description": utils.gpu_description(run.gpu),
-        "threads": args.threads, "command": cmd, "citation": run.spec.citation,
-    }
-
-
-def finish(run: Run, prov: dict, result: dict, t_start: float,
-           emissions: float | None) -> Path:
-    """Write results/<label>.run_summary.json and return its path."""
-    summary = {"date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-               "version": VERSION, "output": str(run.output), **prov, "result": result,
-               "resource_usage": {"wall_clock_s": round(time.monotonic() - t_start, 1),
-                                  "peak_mem_mb": round(utils.peak_memory_mb(), 1),
-                                  "emissions_kg_CO2eq": emissions}}
-    path = run.results / f"{run.label}.run_summary.json"
-    utils.write_json(path, summary)
-    return path
+def open_run_log(logs: Path, genome: Path) -> Logger:
+    """logs/Run_PnakoGENES.<genome>.<date-time>.log, never overwriting an earlier one."""
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    label, n = f"{runner.genome_stem(genome)}.{stamp}", 1
+    while (logs / f"Run_PnakoGENES.{label}.log").exists():
+        n += 1
+        label = f"{runner.genome_stem(genome)}.{stamp}-{n}"
+    return open_log(logs, VERSION, label)
 
 
 # ── Main ─────────────────────────────────────────────────────────────────────
@@ -245,38 +168,37 @@ def main(argv: list[str] | None = None) -> None:
         return
     if args.check_registry:
         sys.exit(check_registry(reg, extras))
-    run = prepare_run(args, reg)
-    cmd = build_command(args, run)
-    if args.dry_run:
-        logger = Logger()
-        logger.banner("Dry run — nothing will be executed")
-        log_plan(run, cmd, logger)
-        for path in registry.missing_paths_for(run.spec, run.model):
-            logger.log(f"  WARNING: registry path not found on this machine: {path}")
-        logger.log("  Exiting (--dry_run).")
-        return
-    sys.exit(predict(args, run, cmd))
+    try:
+        ctx, items, disk = prepare(args, reg, extras)
+        if args.dry_run:
+            ctx.logger.banner("Dry run — nothing will be executed")
+            log_plan(items, ctx)
+            ctx.logger.log("  Exiting (--dry_run).")
+            return
+    except utils.ValidationError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(2)
+    sys.exit(run_all(ctx, items, disk))
 
 
-def predict(args: argparse.Namespace, run: Run, cmd: list[str]) -> int:
-    """Run one prediction end to end; return the process exit code."""
+def run_all(ctx: pipeline.Context, items: list[plan.Item], disk: dict) -> int:
+    """Run every queue, write the combined summary; return the exit code."""
     t_start = time.monotonic()
-    logger = open_log(run.logs, VERSION, run.label)
-    logger.banner(f"PnakoGENES {VERSION} — {run.label}")
-    if utils.checkpoint(run.output, run.spec.tool, args.force, logger):
-        logger.close()
-        return 0
-    if args.force:
-        logger.log("--force set: the prediction will rerun even if its output exists")
-    log_plan(run, cmd, logger)
-    info = preflight(args, run, logger)
-    tracker = utils.start_carbon_tracker(run.logs, run.label, args.disable_co2_tracking,
-                                         run.gpu, logger)
-    logger.banner(f"Module 1 — {run.spec.tool} prediction")
-    result = execute(run, cmd, info, logger)
+    utils.setup_output_dirs(ctx.results.parent)
+    ctx.logger = open_run_log(ctx.logs, ctx.genome)
+    ctx.logger.banner(f"PnakoGENES {VERSION} — {runner.genome_stem(ctx.genome)}")
+    if ctx.args.force:
+        ctx.logger.log("--force set: every step will rerun regardless of existing outputs")
+    elif any(ctx.workdir.iterdir()):
+        ctx.logger.log("Existing workdir found — resuming from checkpoints "
+                       "(use --force to rerun all steps from scratch)")
+    log_plan(items, ctx)
+    tracker = utils.start_carbon_tracker(ctx.logs, runner.genome_stem(ctx.genome),
+                                         ctx.args.disable_co2_tracking, ctx.gpu, ctx.logger)
+    records = pipeline.prediction_queue(items, ctx)
     emissions = utils.stop_carbon_tracker(tracker)
-    prov = provenance(args, run, cmd, info, logger)
-    path = finish(run, prov, result, t_start, emissions)
-    logger.log(f"  Run summary  : {path}")
-    logger.close()
-    return 0 if result["status"] == "ok" else 1
+    path = pipeline.write_combined(records, ctx, {"disk": disk}, t_start, emissions)
+    pipeline.log_status_table(records, ctx.logger)
+    ctx.logger.log(f"  Run summary  : {path}")
+    ctx.logger.close()
+    return 1 if pipeline.any_failed(records) else 0

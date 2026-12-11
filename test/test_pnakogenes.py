@@ -121,7 +121,8 @@ class TestEndToEnd(unittest.TestCase):
         self.assertEqual(summary["result"]["feature_counts"]["gene"], 3)
         self.assertEqual(summary["model"], "demo")
         self.assertEqual(len(summary["genome_sha256"]), 64)
-        self.assertTrue((self.tmp / "logs" / "Run_PnakoGENES.test_pnakogenes.fakepred.1.0.demo.log").exists())
+        logs = list((self.tmp / "logs").glob("Run_PnakoGENES.test_pnakogenes.*.log"))
+        self.assertEqual(len(logs), 1)
 
     def test_checkpoint_skips_second_run(self) -> None:
         self._run("demo")
