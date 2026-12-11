@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from . import VERSION, checks, postprocess, runner, utils
+from . import VERSION, checks, gaqet, postprocess, preflight, runner, utils
 from .log import Logger
 from .plan import Item
 from .registry import Extras
@@ -257,3 +258,90 @@ def write_combined(records: list[dict], ctx: Context, extra: dict, t_start: floa
     path = ctx.results / f"{runner.genome_stem(ctx.genome)}.pnakogenes.run_summary.json"
     utils.write_json(path, summary)
     return path
+
+
+# ── GAQET queue ──────────────────────────────────────────────────────────────
+def _rerun_reason(basedir: Path, rec: dict, grun: gaqet.GaqetRun, force: bool) -> str | None:
+    """None to skip; '' for a first run; otherwise why the assessment is redone."""
+    marker = basedir / gaqet.DONE
+    if gaqet.is_done(basedir, grun.fingerprint) and not rec["annotation_changed"] and not force:
+        return None
+    if marker.exists():
+        if force:
+            return "forced"
+        return "annotation changed" if rec["annotation_changed"] else "settings changed"
+    return "incomplete" if basedir.exists() and any(basedir.iterdir()) else ""
+
+
+def assess_item(item: Item, rec: dict, ctx: Context, grun: gaqet.GaqetRun,
+                cuda: str) -> dict:
+    """Run (or skip) GAQET on one final annotation."""
+    basedir = ctx.workdir / "gaqet" / item.label
+    copy = ctx.results / f"{item.label}.GAQET.stats.tsv"
+    reason = _rerun_reason(basedir, rec, grun, ctx.args.force)
+    if reason is None:
+        ctx.logger.log(f"  [checkpoint] {item.short} — GAQET already done with these settings")
+        return {"status": "skipped", "stats": str(copy), "fingerprint": grun.fingerprint}
+    if reason:
+        ctx.logger.log(f"  [{item.short}] GAQET again: {reason}")
+    shutil.rmtree(basedir, ignore_errors=True)
+    basedir.mkdir(parents=True)
+    copy.unlink(missing_ok=True)
+    config = gaqet.write_config(item.short, grun.settings, ctx.genome, item.final, basedir,
+                                ctx.args.gaqet_threads)
+    cmd = gaqet.command(grun.qc, config, item.short, ctx.args.container_exe)
+    log = ctx.logs / f"{item.label}.GAQET.log"
+    ctx.logger.log(f"  [{item.short}] {' '.join(cmd)}")
+    t0 = time.monotonic()
+    rc = runner.run_logged(cmd, log, basedir, cuda)
+    stats = gaqet.find_stats(basedir, item.short)
+    rec_g = {"reason": reason or None, "runtime_s": round(time.monotonic() - t0, 1),
+             "exit_code": rc, "log": str(log), "fingerprint": grun.fingerprint}
+    if rc != 0 or stats is None:
+        ctx.logger.log(f"  [{item.short}] GAQET FAILED (exit {rc}) — see {log}")
+        return rec_g | {"status": "failed", "stats": None}
+    gaqet.mark_done(basedir, grun.fingerprint)
+    shutil.copyfile(stats, copy)
+    return rec_g | {"status": "redone" if reason else "ran", "stats": str(copy)}
+
+
+def gaqet_queue(records: list[dict], items: list[Item], ctx: Context,
+                grun: gaqet.GaqetRun) -> None:
+    """Assess every final annotation, one after another (adds rec['gaqet'])."""
+    ctx.logger.banner(f"Quality assessment — GAQET {grun.qc.version}")
+    preflight.check_gpu(ctx.gpu, ctx.args.allow_busy_gpu, ctx.logger, strict=False)
+    cuda = "" if ctx.gpu is None else str(ctx.gpu)
+    for rec, item in zip(records, items):
+        if not item.final.exists() or rec["postprocess_status"] in ("failed", "not_run"):
+            rec["gaqet"] = {"status": "not_run"}
+            continue
+        rec["gaqet"] = assess_item(item, rec, ctx, grun, cuda)
+
+
+def merge_and_plot(records: list[dict], ctx: Context, grun: gaqet.GaqetRun,
+                   formats: list[str]) -> dict:
+    """Comparison table of every assessed annotation, then GAQET_PLOT per format."""
+    stem = runner.genome_stem(ctx.genome)
+    rows = [(r["short"], Path(r["gaqet"]["stats"]),
+             {"n_transcripts": r["microexons"]["n_transcripts"],
+              "n_microexon_transcripts": r["microexons"]["n_microexon_transcripts"],
+              "pct_microexon_transcripts": r["microexons"]["pct"]})
+            for r in records if r["gaqet"].get("status") in ("ran", "redone", "skipped")]
+    if not rows:
+        return {"comparison": None, "plots": [], "plot_status": "not_run"}
+    table = ctx.results / f"{stem}.GAQET.comparison.tsv"
+    plot_input = ctx.workdir / "gaqet" / f"{stem}.plot_input.tsv"
+    gaqet.merge_tables(rows, table, plot_input)
+    ctx.logger.log(f"  Comparison   : {table} ({len(rows)} annotations)")
+    plots, status = [], "ok"
+    for fmt in formats:
+        figure = ctx.results / f"{stem}.GAQET_plot.{fmt}"
+        cmd = gaqet.plot_command(grun.qc, plot_input, figure, ctx.args.container_exe)
+        rc = runner.run_logged(cmd, ctx.logs / f"{stem}.GAQET_PLOT.{fmt}.log",
+                               plot_input.parent, None)
+        if rc != 0 or not figure.exists():
+            ctx.logger.log(f"  GAQET_PLOT FAILED for .{fmt} (exit {rc})")
+            status = "failed"
+            continue
+        plots.append(str(figure))
+    return {"comparison": str(table), "plots": plots, "plot_status": status}

@@ -5,13 +5,14 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
 import yaml
 
 from . import runner, utils
-from .registry import QcSpec
+from .registry import Extras, QcSpec, RegistryError, latest_gaqet
 from .utils import ValidationError
 
 ANALYSES = ("AGAT", "BUSCO", "PSAURON", "DETENGA", "OMARK", "PROTHOMOLOGY")
@@ -194,3 +195,42 @@ def merge_tables(rows: list[tuple[str, Path, dict[str, object]]], out: Path,
     _write_tsv(out, header + extra_cols, merged)
     _write_tsv(plot_input, header, merged)
     return len(merged)
+
+
+# ── Plan for one invocation ──────────────────────────────────────────────────
+@dataclass(frozen=True)
+class GaqetRun:
+    """The GAQET version and merged settings every annotation is assessed with."""
+    qc: QcSpec
+    settings: dict
+    fingerprint: str
+
+
+def from_args(args: object, extras: Extras, logger: object) -> GaqetRun | None:
+    """Resolve and validate GAQET from the arguments; None when GAQET is off."""
+    flags = [f for f in ("taxid", "busco_lineages", "detenga_db", "skip_gaqet")
+             if getattr(args, f) is not None]
+    wanted = args.gaqet_profile or args.gaqet_config
+    if args.no_gaqet or not wanted:
+        if flags and not args.no_gaqet:
+            raise ValidationError(f"--{flags[0]} needs GAQET settings: add --gaqet_profile "
+                                  f"({', '.join(extras.profiles) or 'none defined'}) "
+                                  "or --gaqet_config")
+        return None
+    profile = None
+    if args.gaqet_profile:
+        if args.gaqet_profile not in extras.profiles:
+            raise ValidationError(f"unknown --gaqet_profile '{args.gaqet_profile}'. "
+                                  f"Available: {', '.join(extras.profiles) or 'none'}")
+        profile = extras.profiles[args.gaqet_profile]
+    config = args.gaqet_config.resolve() if args.gaqet_config else None
+    if config is not None and not config.exists():
+        raise ValidationError(f"--gaqet_config not found: {config}")
+    try:
+        qc = latest_gaqet(extras, args.gaqet_version)
+    except RegistryError as exc:
+        raise ValidationError(str(exc)) from exc
+    settings = resolve_settings(profile, config, args.taxid, args.busco_lineages,
+                                args.detenga_db, args.skip_gaqet, logger)
+    validate_settings(settings)
+    return GaqetRun(qc, settings, fingerprint(settings, qc.version))

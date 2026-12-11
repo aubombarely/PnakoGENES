@@ -8,7 +8,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import VERSION, checks, pipeline, plan, preflight, registry, runner, utils
+from . import VERSION, checks, gaqet, pipeline, plan, preflight, registry, runner, utils
 from .log import Logger, open_log, print_quote
 from .registry import RegistryError, ToolSpec
 
@@ -50,6 +50,20 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Run even if the GPU already has memory in use or load")
     ap.add_argument("--skip_softmask_check", action="store_true",
                     help="Do not stop when a soft-masking model gets an unmasked genome")
+    ap.add_argument("--force", action="store_true",
+                    help="Rerun every step even if its output already exists")
+    ap.add_argument("--dry_run", action="store_true",
+                    help="Validate inputs and print the command, then exit without running it")
+    ap.add_argument("--disable_co2_tracking", action="store_true",
+                    help="Disable carbon footprint tracking even if codecarbon is installed")
+    ap.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
+    add_annotation_flags(ap)
+    add_gaqet_flags(ap)
+    return ap
+
+
+def add_annotation_flags(ap: argparse.ArgumentParser) -> None:
+    """Post-processing, micro-exon and pre-flight options."""
     ap.add_argument("--no_postprocess", action="store_true",
                     help="Do not post-process (AGAT); the raw output becomes the final GFF3")
     ap.add_argument("--microexon_max", type=int, default=6,
@@ -60,14 +74,26 @@ def build_parser() -> argparse.ArgumentParser:
                          "in the genome (default: 0.01; 0.0 disables the check)")
     ap.add_argument("--skip_disk_check", action="store_true",
                     help="Run even if the free disk space looks too small")
-    ap.add_argument("--force", action="store_true",
-                    help="Rerun every step even if its output already exists")
-    ap.add_argument("--dry_run", action="store_true",
-                    help="Validate inputs and print the command, then exit without running it")
-    ap.add_argument("--disable_co2_tracking", action="store_true",
-                    help="Disable carbon footprint tracking even if codecarbon is installed")
-    ap.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
-    return ap
+
+
+def add_gaqet_flags(ap: argparse.ArgumentParser) -> None:
+    """GAQET quality assessment options."""
+    g = ap.add_argument_group("GAQET quality assessment (runs when a profile or config "
+                              "is given)")
+    g.add_argument("--gaqet_profile", help="Clade settings from the registry, e.g. embryophyta")
+    g.add_argument("--gaqet_config", type=Path,
+                   help="GAQET-style YAML with clade settings; overrides the profile")
+    g.add_argument("--taxid", help="NCBI taxonomy ID for OMArk (overrides)")
+    g.add_argument("--busco_lineages", help="BUSCO lineages, comma-separated (overrides)")
+    g.add_argument("--detenga_db", help="DeTEnGA database, e.g. rexdb-plant (overrides)")
+    g.add_argument("--skip_gaqet", help="Analyses to leave out, comma-separated, "
+                                        "e.g. OMARK,PROTHOMOLOGY")
+    g.add_argument("--no_gaqet", action="store_true", help="Predictions only, no GAQET")
+    g.add_argument("--gaqet_threads", type=int, default=24,
+                   help="Threads for GAQET (default: 24)")
+    g.add_argument("--gaqet_version", help="GAQET version in the registry (default: highest)")
+    g.add_argument("--plot_format", default="pdf",
+                   help="GAQET_PLOT format(s): pdf, png, svg — comma-separated (default: pdf)")
 
 
 # ── Registry commands ────────────────────────────────────────────────────────
@@ -107,7 +133,8 @@ def check_registry(reg: dict[str, dict[str, ToolSpec]], extras: registry.Extras)
 
 # ── Setup ────────────────────────────────────────────────────────────────────
 def prepare(args: argparse.Namespace, reg: dict[str, dict[str, ToolSpec]],
-            extras: registry.Extras) -> tuple[pipeline.Context, list[plan.Item], dict]:
+            extras: registry.Extras) -> tuple[pipeline.Context, list[plan.Item], dict,
+                                              gaqet.GaqetRun | None]:
     """Validate everything and resolve the items; raise ValidationError on any problem."""
     for flag in ("genome", "output"):
         if getattr(args, flag) is None:
@@ -127,10 +154,31 @@ def prepare(args: argparse.Namespace, reg: dict[str, dict[str, ToolSpec]],
     preflight.check_paths(items)
     preflight.check_softmasking(items, info, args.skip_softmask_check)
     preflight.check_references(items, info, args.min_seqid_overlap)
+    grun = gaqet.from_args(args, extras, logger)
     if any(i.kind == "prediction" for i in items):
         preflight.check_gpu(gpu, args.allow_busy_gpu, logger)
-    disk = preflight.check_disk(items, args, genome, base, [], logger)
-    return ctx, items, disk
+    disk = preflight.check_disk(items, args, genome, base, gaqet_factors(items, ctx, grun),
+                                logger)
+    return ctx, items, disk, grun
+
+
+def gaqet_factors(items: list[plan.Item], ctx: pipeline.Context,
+                  grun: gaqet.GaqetRun | None) -> list[float]:
+    """Disk factor for every assessment that is not already done."""
+    if grun is None:
+        return []
+    return [grun.qc.disk_factor for i in items if ctx.args.force or not gaqet.is_done(
+        ctx.workdir / "gaqet" / i.label, grun.fingerprint)]
+
+
+def log_gaqet_plan(grun: gaqet.GaqetRun | None, logger: Logger) -> None:
+    """Log the GAQET version, analyses and settings fingerprint (or that it is off)."""
+    if grun is None:
+        logger.log("  GAQET        : off (give --gaqet_profile or --gaqet_config to assess)")
+        return
+    logger.log(f"  GAQET        : {grun.qc.version}; analyses "
+               f"{', '.join(grun.settings['Analysis'])}")
+    logger.log(f"  GAQET fingerprint: {grun.fingerprint[:16]}")
 
 
 def log_plan(items: list[plan.Item], ctx: pipeline.Context) -> None:
@@ -169,19 +217,21 @@ def main(argv: list[str] | None = None) -> None:
     if args.check_registry:
         sys.exit(check_registry(reg, extras))
     try:
-        ctx, items, disk = prepare(args, reg, extras)
+        ctx, items, disk, grun = prepare(args, reg, extras)
         if args.dry_run:
             ctx.logger.banner("Dry run — nothing will be executed")
             log_plan(items, ctx)
+            log_gaqet_plan(grun, ctx.logger)
             ctx.logger.log("  Exiting (--dry_run).")
             return
     except utils.ValidationError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         sys.exit(2)
-    sys.exit(run_all(ctx, items, disk))
+    sys.exit(run_all(ctx, items, disk, grun))
 
 
-def run_all(ctx: pipeline.Context, items: list[plan.Item], disk: dict) -> int:
+def run_all(ctx: pipeline.Context, items: list[plan.Item], disk: dict,
+            grun: gaqet.GaqetRun | None) -> int:
     """Run every queue, write the combined summary; return the exit code."""
     t_start = time.monotonic()
     utils.setup_output_dirs(ctx.results.parent)
@@ -193,12 +243,33 @@ def run_all(ctx: pipeline.Context, items: list[plan.Item], disk: dict) -> int:
         ctx.logger.log("Existing workdir found — resuming from checkpoints "
                        "(use --force to rerun all steps from scratch)")
     log_plan(items, ctx)
+    log_gaqet_plan(grun, ctx.logger)
     tracker = utils.start_carbon_tracker(ctx.logs, runner.genome_stem(ctx.genome),
                                          ctx.args.disable_co2_tracking, ctx.gpu, ctx.logger)
     records = pipeline.prediction_queue(items, ctx)
+    qc_summary = run_gaqet(records, items, ctx, grun)
     emissions = utils.stop_carbon_tracker(tracker)
-    path = pipeline.write_combined(records, ctx, {"disk": disk}, t_start, emissions)
+    path = pipeline.write_combined(records, ctx, {"disk": disk, "gaqet": qc_summary},
+                                   t_start, emissions)
     pipeline.log_status_table(records, ctx.logger)
     ctx.logger.log(f"  Run summary  : {path}")
     ctx.logger.close()
-    return 1 if pipeline.any_failed(records) else 0
+    failed = pipeline.any_failed(records) or qc_summary.get("plot_status") == "failed"
+    return 1 if failed else 0
+
+
+def run_gaqet(records: list[dict], items: list[plan.Item], ctx: pipeline.Context,
+              grun: gaqet.GaqetRun | None) -> dict:
+    """GAQET queue, comparison table and plot; the 'gaqet' block of the summary."""
+    if grun is None:
+        for rec in records:
+            rec["gaqet"] = {"status": "off"}
+        return {"enabled": False}
+    md5 = gaqet.db_checksums(grun.settings, ctx.workdir / "gaqet" / "db_checksums.json")
+    pipeline.gaqet_queue(records, items, ctx, grun)
+    formats = [f.strip().lstrip(".") for f in ctx.args.plot_format.split(",") if f.strip()]
+    merged = pipeline.merge_and_plot(records, ctx, grun, formats)
+    return {"enabled": True, "version": grun.qc.version, "runtime": grun.qc.runtime,
+            "conda_env": grun.qc.conda_env, "image": grun.qc.image,
+            "citation": grun.qc.citation, "settings": grun.settings,
+            "fingerprint": grun.fingerprint, "db_md5": md5, **merged}
