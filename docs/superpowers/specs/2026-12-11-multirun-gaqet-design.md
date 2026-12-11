@@ -150,11 +150,17 @@ postprocess:                     # top level: named steps, defined once
     conda_env: GAQET             # VERIFY: AGAT ships in the GAQET env on Salvia
     command: [agat_convert_sp_gxf2gxf.pl, -g, "{raw}", -o, "{output}"]
     citation: "<AGAT, verified on Crossref/Zenodo before release>"
+postprocess_default: [agat_gxf2gxf]   # applied to every tool [user agreed]
 tools:
-  annevo:
-    "2.3.3":
-      postprocess: [agat_gxf2gxf]   # on for ANNEVO only in v0.2.0 [user]
+  sometool:
+    "1.0":
+      postprocess: []                  # per-tool override (e.g. switch off)
 ```
+
+Applied to **all** tools in v0.2.0 (user's suggestion, Claude's call): every
+final GFF3 then comes out of the same converter, so the GAQET comparison and
+any downstream tool see one consistent format whatever the predictor wrote.
+A tool can override the default in its registry entry.
 
 - The predictor writes to `workdir/predictions/<label>.raw.gff3`; the steps
   run in order and the last one writes the final
