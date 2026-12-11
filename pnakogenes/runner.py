@@ -8,7 +8,7 @@ import string
 import subprocess
 from pathlib import Path
 
-from .registry import ModelSpec, ToolSpec
+from .registry import ModelSpec, QcSpec, StepSpec, ToolSpec
 
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
 SAFE_STEM = re.compile(r"[^A-Za-z0-9_.-]+")
@@ -50,7 +50,7 @@ def fill_template(template: list[str], values: dict[str, str]) -> list[str]:
     return [string.Formatter().vformat(arg, (), values) for arg in template]
 
 
-def wrap_runtime(spec: ToolSpec, command: list[str], container_exe: str) -> list[str]:
+def wrap_runtime(spec: ToolSpec | StepSpec | QcSpec, command: list[str], container_exe: str) -> list[str]:
     """Prefix the command for its runtime (container image, conda env or none)."""
     if spec.runtime == "container":
         return [container_exe, *spec.container_args, str(spec.image), *command]
@@ -60,14 +60,22 @@ def wrap_runtime(spec: ToolSpec, command: list[str], container_exe: str) -> list
 
 
 # ── Execution ────────────────────────────────────────────────────────────────
-def run_predictor(cmd: list[str], gpu: int | None, tool_log: Path, cwd: Path) -> int:
-    """Run cmd on the chosen GPU, sending its output to tool_log; return the exit code."""
+def run_logged(cmd: list[str], log: Path, cwd: Path, cuda: str | None) -> int:
+    """Run cmd with its output in log; return the exit code.
+
+    cuda=None leaves CUDA_VISIBLE_DEVICES as it is; "" hides every GPU; "0" picks GPU 0.
+    """
     env = dict(os.environ)
-    if gpu is not None:
-        env["CUDA_VISIBLE_DEVICES"] = str(gpu)
-    with open(tool_log, "w") as fh:
+    if cuda is not None:
+        env["CUDA_VISIBLE_DEVICES"] = cuda
+    with open(log, "w") as fh:
         fh.write("$ " + " ".join(cmd) + "\n\n")
         fh.flush()
         result = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT,
                                 env=env, cwd=cwd, check=False)
     return result.returncode
+
+
+def run_predictor(cmd: list[str], gpu: int | None, tool_log: Path, cwd: Path) -> int:
+    """Run a predictor on the chosen GPU, sending its output to tool_log."""
+    return run_logged(cmd, tool_log, cwd, None if gpu is None else str(gpu))
