@@ -1,9 +1,32 @@
 # Test registry: a 'local' fake predictor (no GPU, no container, no model files).
 # $PNAKOGENES_TEST is set by the tests to the absolute test/ directory.
 registry_version: 1
+postprocess:
+  fake_agat:
+    version: "0.0-test"
+    runtime: local
+    command: [python3, "$PNAKOGENES_TEST/fake_agat.py", -g, "{raw}", -o, "{output}"]
+    citation: "test only"
+postprocess_default: [fake_agat]
+qc:
+  gaqet:
+    "1.0":
+      runtime: local
+      command: [python3, "$PNAKOGENES_TEST/fake_gaqet.py", --YAML, "{config}", -s, "{label}"]
+      plot_command: [python3, "$PNAKOGENES_TEST/fake_gaqet_plot.py", -i, "{table}", -o, "{figure}"]
+      disk_factor: 0.0
+      citation: "test only"
+gaqet_profiles:
+  testprofile:
+    Analysis: [AGAT, BUSCO, OMARK, PROTHOMOLOGY]
+    BUSCO_lineages: [test_odb12]
+    OMARK_db: $PNAKOGENES_TEST/fake_luca.h5
+    PROTHOMOLOGY_tags:
+      - SWISSPROT: $PNAKOGENES_TEST/fake_sprot.dmnd
+    Intron_Threshold: 100
 tools:
   fakepred:
-    "1.0":
+    "1.0": &fakepred
       runtime: local
       command: [python3, "$PNAKOGENES_TEST/fake_predictor.py", --genome, "{genome}",
                 --model, "{model_name}", --out, "{output}"]
@@ -21,3 +44,7 @@ tools:
           description: "model whose run fails"
           params: {model_name: broken}
           extra_args: [--fail]
+  fakepred_raw:
+    "1.0":
+      <<: *fakepred
+      postprocess: []

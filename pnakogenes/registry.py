@@ -43,6 +43,44 @@ class ToolSpec:
     defaults: dict[str, str]
     citation: str
     models: dict[str, ModelSpec] = field(default_factory=dict)
+    postprocess: list[str] | None = None     # None → the registry's default steps
+    disk_factor: float = 1.0                 # workdir space needed, × genome size
+
+
+@dataclass(frozen=True)
+class StepSpec:
+    """One post-processing step (e.g. AGAT) applied to a raw annotation."""
+    name: str
+    version: str
+    runtime: str
+    command: list[str]
+    image: str | None
+    container_args: list[str]
+    conda_env: str | None
+    citation: str
+
+
+@dataclass(frozen=True)
+class QcSpec:
+    """One installed version of the GAQET quality assessment."""
+    version: str
+    runtime: str
+    command: list[str]
+    plot_command: list[str]
+    image: str | None
+    container_args: list[str]
+    conda_env: str | None
+    citation: str
+    disk_factor: float
+
+
+@dataclass(frozen=True)
+class Extras:
+    """Registry sections beside 'tools': post-processing, GAQET and its profiles."""
+    steps: dict[str, StepSpec]
+    postprocess_default: list[str]
+    gaqet: dict[str, QcSpec]
+    profiles: dict[str, dict]
 
 
 class RegistryError(ValueError):
@@ -74,12 +112,7 @@ def _parse_tool(tool: str, version: str, spec: dict) -> ToolSpec:
     """Validate and convert one tool-version entry."""
     where = f"{tool} {version}"
     runtime = spec.get("runtime", "")
-    if runtime not in RUNTIMES:
-        raise RegistryError(f"{where}: runtime must be one of {RUNTIMES}")
-    if runtime == "container" and not spec.get("image"):
-        raise RegistryError(f"{where}: container runtime needs 'image'")
-    if runtime == "conda" and not spec.get("conda_env"):
-        raise RegistryError(f"{where}: conda runtime needs 'conda_env'")
+    _check_runtime(where, spec)
     if not spec.get("command") or not spec.get("models"):
         raise RegistryError(f"{where}: needs 'command' and 'models'")
     models = {str(name): _parse_model(str(name), m or {})
@@ -92,7 +125,25 @@ def _parse_tool(tool: str, version: str, spec: dict) -> ToolSpec:
         container_args=[str(c) for c in spec.get("container_args", [])],
         conda_env=spec.get("conda_env"), tool_dir=_expand(spec.get("tool_dir")),
         defaults={k: str(v) for k, v in (spec.get("defaults") or {}).items()},
-        citation=spec.get("citation", ""), models=models)
+        citation=spec.get("citation", ""), models=models,
+        postprocess=_optional_list(spec.get("postprocess")),
+        disk_factor=float(spec.get("disk_factor", 1.0)))
+
+
+def _check_runtime(where: str, spec: dict) -> None:
+    """Validate the runtime keys shared by tools, steps and GAQET entries."""
+    runtime = spec.get("runtime", "")
+    if runtime not in RUNTIMES:
+        raise RegistryError(f"{where}: runtime must be one of {RUNTIMES}")
+    if runtime == "container" and not spec.get("image"):
+        raise RegistryError(f"{where}: container runtime needs 'image'")
+    if runtime == "conda" and not spec.get("conda_env"):
+        raise RegistryError(f"{where}: conda runtime needs 'conda_env'")
+
+
+def _optional_list(value: object) -> list[str] | None:
+    """None stays None (use the default); anything else becomes a list of str."""
+    return None if value is None else [str(v) for v in value]
 
 
 def _expand(path: str | None) -> str | None:
@@ -150,4 +201,115 @@ def format_listing(registry: dict[str, dict[str, ToolSpec]]) -> list[str]:
             for m in registry[tool][ver].models.values():
                 soft = "required" if m.softmasking else "no"
                 lines.append(f"{tool:<10} {ver:<9} {m.name:<28} {soft:<9} {m.description}")
+    return lines
+
+
+# ── Post-processing, GAQET and profiles ──────────────────────────────────────
+def load_extras(path: Path) -> Extras:
+    """Parse the sections beside 'tools' and check every step name is defined."""
+    with open(path) as fh:
+        data = yaml.safe_load(fh) or {}
+    steps = {str(n): _parse_step(str(n), s or {})
+             for n, s in (data.get("postprocess") or {}).items()}
+    default = [str(n) for n in data.get("postprocess_default") or []]
+    used = list(default) + [n for versions in (data.get("tools") or {}).values()
+                            for spec in versions.values()
+                            for n in (spec.get("postprocess") or [])]
+    unknown = sorted(set(used) - set(steps))
+    if unknown:
+        raise RegistryError(f"{path}: post-processing step(s) not defined under "
+                            f"'postprocess': {', '.join(unknown)}")
+    gaqet = {str(v): _parse_qc(str(v), q or {})
+             for v, q in ((data.get("qc") or {}).get("gaqet") or {}).items()}
+    profiles = {str(n): _expand_values(p or {})
+                for n, p in (data.get("gaqet_profiles") or {}).items()}
+    return Extras(steps, default, gaqet, profiles)
+
+
+def _runtime_fields(spec: dict) -> dict:
+    """Runtime keys shared by steps and GAQET entries."""
+    return {"runtime": spec["runtime"],
+            "image": _expand(spec.get("image")),
+            "container_args": [str(c) for c in spec.get("container_args", [])],
+            "conda_env": spec.get("conda_env"),
+            "citation": spec.get("citation", "")}
+
+
+def _parse_step(name: str, spec: dict) -> StepSpec:
+    """Convert one post-processing step entry."""
+    _check_runtime(f"postprocess {name}", spec)
+    if not spec.get("command"):
+        raise RegistryError(f"postprocess {name}: needs 'command'")
+    return StepSpec(name=name, version=str(spec.get("version", "")),
+                    command=[os.path.expandvars(str(c)) for c in spec["command"]],
+                    **_runtime_fields(spec))
+
+
+def _parse_qc(version: str, spec: dict) -> QcSpec:
+    """Convert one GAQET version entry."""
+    _check_runtime(f"gaqet {version}", spec)
+    if not spec.get("command") or not spec.get("plot_command"):
+        raise RegistryError(f"gaqet {version}: needs 'command' and 'plot_command'")
+    return QcSpec(version=version,
+                  command=[os.path.expandvars(str(c)) for c in spec["command"]],
+                  plot_command=[os.path.expandvars(str(c)) for c in spec["plot_command"]],
+                  disk_factor=float(spec.get("disk_factor", 1.0)),
+                  **_runtime_fields(spec))
+
+
+def _expand_values(value: object) -> object:
+    """Expand ~ and $VARS in every string inside a profile (lists/dicts recursed)."""
+    if isinstance(value, str):
+        return _expand(value)
+    if isinstance(value, list):
+        return [_expand_values(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _expand_values(v) for k, v in value.items()}
+    return value
+
+
+def steps_for(spec: ToolSpec, extras: Extras) -> list[StepSpec]:
+    """The tool's own post-processing list, else the registry default."""
+    names = extras.postprocess_default if spec.postprocess is None else spec.postprocess
+    return [extras.steps[n] for n in names]
+
+
+def _version_key(version: str) -> tuple:
+    """Numeric sort key for versions such as 1.17.6 (non-numeric parts last)."""
+    return tuple(int(p) if p.isdigit() else 10**9 for p in version.split("."))
+
+
+def latest_gaqet(extras: Extras, version: str | None) -> QcSpec:
+    """The requested GAQET version, or the highest one in the registry."""
+    if not extras.gaqet:
+        raise RegistryError("the registry has no 'qc: gaqet' entry")
+    if version is None:
+        return extras.gaqet[max(extras.gaqet, key=_version_key)]
+    spec = extras.gaqet.get(version.lstrip("v"))
+    if spec is None:
+        raise RegistryError(f"unknown GAQET version '{version}'. "
+                            f"Available: {', '.join(sorted(extras.gaqet, key=_version_key))}")
+    return spec
+
+
+def extra_missing_paths(extras: Extras) -> list[str]:
+    """Images of steps/GAQET and database paths in profiles that do not exist."""
+    paths = [s.image for s in extras.steps.values() if s.image]
+    paths += [q.image for q in extras.gaqet.values() if q.image]
+    for prof in extras.profiles.values():
+        if prof.get("OMARK_db"):
+            paths.append(str(prof["OMARK_db"]))
+        paths += [str(p) for tag in prof.get("PROTHOMOLOGY_tags") or [] for p in tag.values()]
+    return [p for p in paths if not Path(p).exists()]
+
+
+def format_extras(extras: Extras) -> list[str]:
+    """Lines for --list describing steps, GAQET versions and profiles."""
+    lines = ["", "POST-PROCESSING (default: "
+             f"{', '.join(extras.postprocess_default) or 'none'})"]
+    lines += [f"  {s.name:<16} {s.version:<28} {s.runtime}" for s in extras.steps.values()]
+    lines += ["", "QUALITY ASSESSMENT"]
+    lines += [f"  gaqet {v}" for v in sorted(extras.gaqet, key=_version_key)]
+    lines += ["", "GAQET PROFILES"]
+    lines += [f"  {n:<16} {', '.join(p.get('Analysis', []))}" for n, p in extras.profiles.items()]
     return lines

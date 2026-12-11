@@ -9,6 +9,42 @@
 
 registry_version: 1
 
+# ── Post-processing ──────────────────────────────────────────────────────────
+# Applied to every raw annotation (predictions and --reference_gff) before it is
+# written to results/ and assessed. A tool can override with its own
+# 'postprocess: [...]' (an empty list switches it off).
+postprocess:
+  agat_gxf2gxf:
+    version: "bundled with GAQET 1.17.6"   # VERIFY exact AGAT version on Salvia
+    runtime: conda
+    conda_env: GAQET                        # VERIFY AGAT is installed in this env
+    command: [agat_convert_sp_gxf2gxf.pl, -g, "{raw}", -o, "{output}"]
+    citation: "<filled in after a DataCite check>"
+postprocess_default: [agat_gxf2gxf]
+
+# ── Quality assessment (GAQET) ───────────────────────────────────────────────
+qc:
+  gaqet:
+    "1.17.6":
+      runtime: conda
+      conda_env: GAQET
+      command: [GAQET, --YAML, "{config}", -s, "{label}"]
+      plot_command: [GAQET_PLOT, -i, "{table}", -o, "{figure}"]
+      disk_factor: 2.0          # × genome size per assessment — VERIFY
+      citation: "GAQET, https://github.com/victorgcb1987/GAQET2"
+
+# Clade settings in GAQET's own YAML keys. ID, Assembly, Annotation, Basedir and
+# Threads are always set by PnakoGENES per annotation.
+gaqet_profiles:
+  embryophyta:
+    Analysis: [AGAT, BUSCO, PSAURON, DETENGA, OMARK, PROTHOMOLOGY]
+    BUSCO_lineages: [embryophyta_odb12]         # VERIFY name accepted by GAQET 1.17.6 (odb10?)
+    DETENGA_db: rexdb-plant
+    OMARK_db: /data/shared_dbs/omark/LUCA.h5    # VERIFY it is the Jul2024 release
+    PROTHOMOLOGY_tags:
+      - SWISSPROT: /data/shared_dbs/swissprot/uniprot_sprot_r2026_12.dmnd   # VERIFY path
+    Intron_Threshold: 100
+
 tools:
 
   # ── Helixer ────────────────────────────────────────────────────────────────
@@ -24,6 +60,7 @@ tools:
                 --subsequence-length, "{subsequence_length}",
                 --gff-output-path, "{output}"]
       output_format: gff3
+      disk_factor: 3.0          # × genome size in workdir (h5 intermediates) — VERIFY
       citation: "Holst, F., Bolger, A., Kindel, F. et al., 2025. Helixer: ab initio prediction of primary eukaryotic gene models combining deep learning and a hidden Markov model. Nature Methods, 23(4), 732-739. https://doi.org/10.1038/s41592-025-02939-1"
       models:
         vertebrate:
@@ -60,6 +97,7 @@ tools:
       command: [/usr/bin/python3, /opt/Tiberius/tiberius.py, --genome, "{genome}",
                 --model_cfg, "{model_cfg}", --out, "{output}"]
       output_format: gff3
+      disk_factor: 1.0          # VERIFY after a real run
       citation: "Gabriel, L., Becker, F., Hoff, K.J. and Stanke, M., 2024. Tiberius: end-to-end deep learning with an HMM for gene prediction. Bioinformatics, 40(12), btae685. https://doi.org/10.1093/bioinformatics/btae685"
       models:
         vertebrates:
@@ -103,6 +141,7 @@ tools:
                 -t, "{threads}"]
       defaults: {batch_size: 32}
       output_format: gff3
+      disk_factor: 1.0          # VERIFY after a real run
       citation: "Zhang, P., Xu, T., Wang, S., Yang, X. et al., 2026. Highly accurate ab initio gene annotation with ANNEVO. Nature Methods, 23(4), 740-748. https://doi.org/10.1038/s41592-026-03036-7"
       models:
         Aves:

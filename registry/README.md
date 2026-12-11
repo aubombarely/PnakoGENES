@@ -37,3 +37,42 @@ differs (see Helixer 0.3.4 in `salvia.yaml`).
 
 After editing, run `python3 scripts/PnakoGENES.py --check_registry` on the
 target machine to confirm every image, directory and model file exists.
+
+## Post-processing, GAQET and profiles (v0.2.0)
+
+Four more top-level keys sit beside `tools:`:
+
+```yaml
+postprocess:                   # named steps, defined once
+  agat_gxf2gxf:
+    version: "1.4.1"           # recorded in the provenance
+    runtime: conda             # container | conda | local, as for tools
+    conda_env: GAQET
+    command: [agat_convert_sp_gxf2gxf.pl, -g, "{raw}", -o, "{output}"]
+    citation: "..."
+postprocess_default: [agat_gxf2gxf]   # applied to every tool and --reference_gff
+qc:
+  gaqet:
+    "<version>":               # chosen with --gaqet_version (default: highest)
+      runtime: conda
+      conda_env: GAQET
+      command: [GAQET, --YAML, "{config}", -s, "{label}"]
+      plot_command: [GAQET_PLOT, -i, "{table}", -o, "{figure}"]
+      disk_factor: 2.0         # workdir space per assessment, × genome size
+gaqet_profiles:
+  <name>:                      # chosen with --gaqet_profile; GAQET's own YAML keys
+    Analysis: [AGAT, BUSCO, PSAURON, DETENGA, OMARK, PROTHOMOLOGY]
+    BUSCO_lineages: [embryophyta_odb12]
+    ...
+```
+
+Per tool version, two optional keys:
+
+- `postprocess: [step, ...]` overrides the default (`[]` switches it off).
+- `disk_factor: 3.0` — space the tool needs in `workdir/`, as a multiple of the
+  genome size; used by the disk-space check before a run (default 1.0).
+
+**Placeholders:** steps use `{raw}` (input), `{output}`, `{threads}`; GAQET uses
+`{config}` (the per-annotation YAML) and `{label}`; the plot uses `{table}` and
+`{figure}`. `--check_registry` also checks step/GAQET images and the database
+paths in the profiles (`OMARK_db`, `PROTHOMOLOGY_tags`).

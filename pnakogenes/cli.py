@@ -90,9 +90,21 @@ def load_or_exit(path: Path | None) -> dict[str, dict[str, ToolSpec]]:
         sys.exit(f"ERROR: {exc}")
 
 
-def check_registry(reg: dict[str, dict[str, ToolSpec]]) -> int:
-    """Print missing paths per tool version; return 0 if all exist, else 2."""
-    status = 0
+def load_extras_or_exit(path: Path | None) -> registry.Extras:
+    """Load the post-processing/GAQET sections, exiting with a clear message on error."""
+    try:
+        return registry.load_extras(path or registry.default_registry_path(REPO_ROOT))
+    except (RegistryError, OSError) as exc:
+        sys.exit(f"ERROR: {exc}")
+
+
+def check_registry(reg: dict[str, dict[str, ToolSpec]], extras: registry.Extras) -> int:
+    """Print missing paths per tool version and in extras; 0 if all exist, else 2."""
+    extra_missing = registry.extra_missing_paths(extras)
+    print(f"post-processing, GAQET and profiles: {'OK' if not extra_missing else 'MISSING'}")
+    for p in extra_missing:
+        print(f"    not found: {p}")
+    status = 2 if extra_missing else 0
     for tool in sorted(reg):
         for ver, spec in sorted(reg[tool].items()):
             missing = registry.missing_paths(spec)
@@ -227,11 +239,12 @@ def main(argv: list[str] | None = None) -> None:
     print_quote()
     args = build_parser().parse_args(argv)
     reg = load_or_exit(args.registry)
+    extras = load_extras_or_exit(args.registry)
     if args.list:
-        print("\n".join(registry.format_listing(reg)))
+        print("\n".join(registry.format_listing(reg) + registry.format_extras(extras)))
         return
     if args.check_registry:
-        sys.exit(check_registry(reg))
+        sys.exit(check_registry(reg, extras))
     run = prepare_run(args, reg)
     cmd = build_command(args, run)
     if args.dry_run:
