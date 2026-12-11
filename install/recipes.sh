@@ -65,6 +65,7 @@ install_helixer_0_3_8() {
 }
 models_helixer_0_3_8() {      # fetch the selected lineage models that are missing
     local img="$PNK_HOME/images/helixer_v0.3.8.sif" lin file
+    mkdir -p "$PNK_HOME/models/helixer"     # fetch_helixer_models.py asserts it exists
     for lin in $(models_for helixer "${HELIXER_LINEAGES[*]}"); do
         file="$PNK_HOME/models/helixer/$lin/$(helixer_model_file "$lin")"
         [ -s "$file" ] && continue

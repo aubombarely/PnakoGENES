@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.4.1] — 2026-12-11
+
+### Fixed
+- Installer: Helixer model download failed on the first install because
+  `fetch_helixer_models.py` (v0.3.8 image) requires `models/helixer/` to exist; it is
+  now created first. Found on Salvia.
+
 ## [v0.4.0] — 2026-12-11
 
 ### Added

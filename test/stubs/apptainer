@@ -26,6 +26,10 @@ elif args[:1] in (["exec"], ["run"]):
         sys.exit(1)
     if any("fetch_helixer_models.py" in a for a in args):
         path = Path(args[args.index("--custom-path") + 1])
+        if not path.is_dir():      # like helixer.core.data.set_model_path in the v0.3.8 image
+            print(f"AssertionError: the custom directory {path} for downloading Helixer's "
+                  "models does not exist", file=sys.stderr)
+            sys.exit(1)
         lineage = args[args.index("-l") + 1]
         (path / lineage).mkdir(parents=True, exist_ok=True)
         (path / lineage / HELIXER[lineage]).write_text("model")
