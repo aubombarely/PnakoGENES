@@ -1,0 +1,23 @@
+# Test registry: a 'local' fake predictor (no GPU, no container, no model files).
+# $PNAKOGENES_TEST is set by the tests to the absolute test/ directory.
+registry_version: 1
+tools:
+  fakepred:
+    "1.0":
+      runtime: local
+      command: [python3, "$PNAKOGENES_TEST/fake_predictor.py", --genome, "{genome}",
+                --model, "{model_name}", --out, "{output}"]
+      output_format: gff3
+      citation: "test only"
+      models:
+        demo:
+          description: "unmasked demo model"
+          params: {model_name: demo}
+        demo_soft:
+          description: "demo model that requires soft-masking"
+          params: {model_name: demo_soft}
+          softmasking: true
+        broken:
+          description: "model whose run fails"
+          params: {model_name: broken}
+          extra_args: [--fail]
