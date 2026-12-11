@@ -266,6 +266,40 @@ Rerunning the same command redoes only what failed or never finished;
   A matching test covers the GAQET marker with a fake GAQET command
   (including a fingerprint change → `redone`).
 
+### Additions agreed after the design review (user approved 1–3)
+
+**1. Existing annotations in the comparison — `--reference_gff LABEL=FILE`**
+(repeatable). Each reference skips prediction and enters the queue as if it
+had been predicted: it goes through the default post-processing (AGAT) into
+`results/<genome>.reference.<LABEL>.gff3`, gets the same seqID check against
+the genome (abort before anything runs if the overlap is below 1 %, with
+example IDs from both files, per the blueprint; `--min_seqid_overlap 0.0` to
+bypass), then GAQET with the same settings, and appears as one more row
+(`reference.<LABEL>`) in the comparison table and plot. Its provenance holds
+the input path and sha256 instead of a tool command. It counts towards exit
+code 1 like any other item, and resumes in the same way. A run with only
+`--reference_gff` and no `--run` is allowed (assess existing annotations
+only).
+
+**2. Micro-exon count per annotation.** After post-processing, count
+transcripts that have at least one *internal* exon of ≤ 6 nt (threshold
+`--microexon_max 6`), from the final GFF3 (exons grouped by parent
+transcript, ordered by coordinate; first and last exons excluded). Reported
+per item as `n_transcripts`, `n_microexon_transcripts` and the percentage in
+the per-item summary, the combined summary and as extra columns appended to
+the comparison table (after GAQET's columns). Report only, never filters.
+Motivation: ANNEVO produces spurious ≤ 6-nt internal exons in ~20 % of its
+models, which GAQET does not flag.
+
+**3. Disk-space preflight.** Before anything runs, estimate the space needed
+as `genome size × (number of predictions + references) × factor` and compare
+with free space on the filesystem holding `--output` (`shutil.disk_usage`).
+Factors live in the registry per tool (and one for GAQET), so they can be
+tuned after real runs on Salvia; initial values are Claude's guesses, marked
+VERIFY. Below the estimate → stop with the numbers and the flag
+`--skip_disk_check`; within 20 % of it → warning and continue. The estimate
+and the free space are recorded in the summary.
+
 ## Left to the builder
 
 - Exact dataclass shapes, function split, test structure (extend the fake
