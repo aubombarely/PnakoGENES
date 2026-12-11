@@ -1,0 +1,133 @@
+# PnakoGENES registry — Salvia (IBMCP), shared images in /data/shared_dbs/genemodels
+#
+# One entry per tool and version. Adding a version or a model = adding lines here.
+# Check that every path exists on the machine with:
+#     python3 scripts/PnakoGENES.py --check_registry
+# Paths marked "VERIFY" follow each tool's documented layout but have not been
+# checked on Salvia yet (2026-12-11).
+# Schema: registry/README.md.  Model facts: from each tool's official README.
+
+registry_version: 1
+
+tools:
+
+  # ── Helixer ────────────────────────────────────────────────────────────────
+  # https://github.com/weberlab-hhu/Helixer — lineage models v0.3 (2022-12-30);
+  # --subsequence-length per the README's per-lineage recommendation.
+  helixer:
+    "0.3.8": &helixer
+      runtime: container
+      image: /data/shared_dbs/genemodels/helixer/helixer-docker_helixer_v0.3.8.sif
+      container_args: [exec, --nv, --bind, /data]
+      command: [Helixer.py, --fasta-path, "{genome}", --species, "{species}",
+                --model-filepath, "{model_path}",
+                --subsequence-length, "{subsequence_length}",
+                --gff-output-path, "{output}"]
+      output_format: gff3
+      citation: "Holst, F., Bolger, A., Kindel, F. et al., 2025. Helixer: ab initio prediction of primary eukaryotic gene models combining deep learning and a hidden Markov model. Nature Methods, 23(4), 732-739. https://doi.org/10.1038/s41592-025-02939-1"
+      models:
+        vertebrate:
+          description: "Vertebrates (vertebrate_v0.3_m_0080.h5)"
+          files: {model_path: /data/shared_dbs/genemodels/helixer/.local/share/Helixer/models/vertebrate/vertebrate_v0.3_m_0080.h5}  # VERIFY
+          params: {subsequence_length: 213840}
+        invertebrate:
+          description: "Invertebrates (invertebrate_v0.3_m_0100.h5)"
+          files: {model_path: /data/shared_dbs/genemodels/helixer/.local/share/Helixer/models/invertebrate/invertebrate_v0.3_m_0100.h5}  # VERIFY
+          params: {subsequence_length: 213840}
+        land_plant:
+          description: "Land plants (land_plant_v0.3_a_0080.h5)"
+          files: {model_path: /data/shared_dbs/genemodels/helixer/.local/share/Helixer/models/land_plant/land_plant_v0.3_a_0080.h5}  # VERIFY
+          params: {subsequence_length: 106920}
+        fungi:
+          description: "Fungi (fungi_v0.3_a_0100.h5)"
+          files: {model_path: /data/shared_dbs/genemodels/helixer/.local/share/Helixer/models/fungi/fungi_v0.3_a_0100.h5}  # VERIFY
+          params: {subsequence_length: 21384}
+    "0.3.4":
+      <<: *helixer
+      image: /data/shared_dbs/genemodels/helixer/helixer-docker_helixer_v0.3.4_cuda_12.2.2-cudnn8.sif
+
+  # ── Tiberius ───────────────────────────────────────────────────────────────
+  # https://github.com/Gaius-Augustus/Tiberius — model_cfg names as in v2.0.9
+  # model_cfg/README.md. The image is called directly with --nv: Tiberius's own
+  # --singularity launcher fails on Salvia (setuid Apptainer rejects --nvccli).
+  # Weights are downloaded on first use of each model (needs internet).
+  # Output format is taken from the --out extension (.gff3).
+  tiberius:
+    "2.0.9":
+      runtime: container
+      image: /data/shared_dbs/genemodels/tiberius/Tiberius_v2.0.9/singularity/tiberius_2.0.9.sif
+      container_args: [run, --nv, --cleanenv, --bind, /data]
+      command: [/usr/bin/python3, /opt/Tiberius/tiberius.py, --genome, "{genome}",
+                --model_cfg, "{model_cfg}", --out, "{output}"]
+      output_format: gff3
+      citation: "Gabriel, L., Becker, F., Hoff, K.J. and Stanke, M., 2024. Tiberius: end-to-end deep learning with an HMM for gene prediction. Bioinformatics, 40(12), btae685. https://doi.org/10.1093/bioinformatics/btae685"
+      models:
+        vertebrates:
+          description: "Vertebrata, incl. birds/fish/reptiles; preferred over mammalia for non-mammals"
+          params: {model_cfg: vertebrates}
+        mammalia_nosoftmasking_v2:
+          description: "Mammalia, unmasked genome"
+          params: {model_cfg: mammalia_nosofttmasking_v2}   # upstream file name has 'softt'
+        mammalia_softmasking_v2:
+          description: "Mammalia, soft-masked genome required"
+          params: {model_cfg: mammalia_softmasking_v2}
+          softmasking: true
+        angiosperms:
+          description: "Mesangiospermae"
+          params: {model_cfg: angiosperms}
+        chlorophyta:
+          description: "Chlorophyta"
+          params: {model_cfg: chlorophyta}
+        diatoms:
+          description: "Bacillariophyta"
+          params: {model_cfg: diatoms}
+        fungi:
+          description: "Fungi"
+          params: {model_cfg: fungi}
+        insecta:
+          description: "Insecta"
+          params: {model_cfg: insecta}
+
+  # ── ANNEVO ─────────────────────────────────────────────────────────────────
+  # https://github.com/xjtu-omics/ANNEVO — v2.3.3 = commit 42c920f (untagged).
+  # Installed per user by sysadmin/annotation_beglab (conda env ANNEVO, code in
+  # ~/00_software/ANNEVO). -l sets the segment length; the README strongly
+  # recommends --overlap_pred for Mammalia and Actinopteri.
+  annevo:
+    "2.3.3":
+      runtime: conda
+      conda_env: ANNEVO
+      tool_dir: ~/00_software/ANNEVO
+      command: [python, "{tool_dir}/annotation.py", -g, "{genome}", -m, "{model_path}",
+                -l, "{lineage}", -o, "{output}", --batch_size, "{batch_size}",
+                -t, "{threads}"]
+      defaults: {batch_size: 32}
+      output_format: gff3
+      citation: "Zhang, P., Xu, T., Wang, S., Yang, X. et al., 2026. Highly accurate ab initio gene annotation with ANNEVO. Nature Methods, 23(4), 740-748. https://doi.org/10.1038/s41592-026-03036-7"
+      models:
+        Aves:
+          description: "Birds"
+          files: {model_path: /data/shared_dbs/genemodels/annevo/annevo_model_v2.3.3/ANNEVO_Aves.pt}  # VERIFY
+          params: {lineage: Aves}
+        Mammalia:
+          description: "Mammals (runs with --overlap_pred)"
+          files: {model_path: /data/shared_dbs/genemodels/annevo/annevo_model_v2.3.3/ANNEVO_Mammalia.pt}  # VERIFY
+          params: {lineage: Mammalia}
+          extra_args: [--overlap_pred]
+        Actinopteri:
+          description: "Ray-finned fishes (runs with --overlap_pred)"
+          files: {model_path: /data/shared_dbs/genemodels/annevo/annevo_model_v2.3.3/ANNEVO_Actinopteri.pt}  # VERIFY
+          params: {lineage: Actinopteri}
+          extra_args: [--overlap_pred]
+        Insecta:
+          description: "Insects"
+          files: {model_path: /data/shared_dbs/genemodels/annevo/annevo_model_v2.3.3/ANNEVO_Insecta.pt}  # VERIFY
+          params: {lineage: Insecta}
+        Magnoliopsida:
+          description: "Flowering plants (NCBI Magnoliopsida = all angiosperms)"
+          files: {model_path: /data/shared_dbs/genemodels/annevo/annevo_model_v2.3.3/ANNEVO_Magnoliopsida.pt}  # VERIFY
+          params: {lineage: Magnoliopsida}
+        Fungi:
+          description: "Fungi"
+          files: {model_path: /data/shared_dbs/genemodels/annevo/annevo_model_v2.3.3/ANNEVO_Fungi.pt}  # VERIFY
+          params: {lineage: Fungi}
