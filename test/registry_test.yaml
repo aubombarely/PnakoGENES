@@ -6,6 +6,7 @@ postprocess:
     version: "0.0-test"
     runtime: local
     command: [python3, "$PNAKOGENES_TEST/fake_agat.py", -g, "{raw}", -o, "{output}"]
+    check: [python3, "$PNAKOGENES_TEST/fake_check.py"]
     citation: "test only"
 postprocess_default: [fake_agat]
 qc:
@@ -28,6 +29,7 @@ tools:
   fakepred:
     "1.0": &fakepred
       runtime: local
+      check: [python3, "$PNAKOGENES_TEST/fake_check.py"]
       command: [python3, "$PNAKOGENES_TEST/fake_predictor.py", --genome, "{genome}",
                 --model, "{model_name}", --out, "{output}"]
       output_format: gff3

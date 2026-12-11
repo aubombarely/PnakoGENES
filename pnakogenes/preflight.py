@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import argparse
 import shutil
+import tempfile
 from pathlib import Path
 
-from . import checks, registry
+from . import checks, registry, runner, utils
 from .log import Logger
 from .plan import Item
 from .utils import ValidationError
@@ -31,7 +32,19 @@ def check_paths(items: list[Item]) -> None:
             missing += registry.missing_paths_for(item.spec, item.model)
         missing += [s.image for s in item.steps if s.image and not Path(s.image).exists()]
     if missing:
-        raise ValidationError("registry paths not found:\n  " + "\n  ".join(dict.fromkeys(missing)))
+        raise ValidationError("registry paths not found:\n  " + "\n  ".join(dict.fromkeys(missing))
+                              + _install_hint(items, missing))
+
+
+def _install_hint(items: list[Item], missing: list[str]) -> str:
+    """When missing paths are under $PNAKOGENES_HOME, say how to install them."""
+    home = registry.pnakogenes_home()
+    if not any(Path(p).is_relative_to(home) for p in missing):
+        return ""
+    flags = dict.fromkeys(f"--{i.spec.tool} {i.spec.version}" for i in items
+                          if i.kind == "prediction")
+    return (f"\ntools not installed in {home}: run scripts/pnakogenes_install.sh "
+            f"{' '.join(flags)}, or use --registry for another registry")
 
 
 def check_softmasking(items: list[Item], info: checks.GenomeInfo, skip: bool) -> None:
@@ -113,3 +126,44 @@ def container_binds(dirs: list[Path]) -> list[str]:
         if not any(d == k or k in d.parents for k in kept):
             kept.append(d)
     return [str(d) for d in kept]
+
+
+CheckTarget = tuple[str, "registry.ToolSpec | registry.StepSpec | registry.QcSpec"]
+NO_USER_SITE = {"PYTHONNOUSERSITE": "1"}
+
+
+def check_targets(items: list[Item], qc: registry.QcSpec | None) -> list[CheckTarget]:
+    """Each distinct tool, post-processing step and GAQET a run uses, with its label."""
+    targets: dict[str, object] = {}
+    for item in items:
+        if item.kind == "prediction":
+            targets.setdefault(f"{item.spec.tool} {item.spec.version}", item.spec)
+        for step in item.steps:
+            targets.setdefault(f"{step.name} {step.version}", step)
+    if qc is not None:
+        targets.setdefault(f"gaqet {qc.version}", qc)
+    return list(targets.items())
+
+
+def run_check(label: str, spec: object, container_exe: str,
+              binds: list[str] | tuple[str, ...]) -> tuple[bool, list[str]]:
+    """Run one smoke check; return (passed, last lines of its output)."""
+    values = {"tool_dir": getattr(spec, "tool_dir", None) or ""}
+    cmd = runner.wrap_runtime(spec, runner.fill_template(spec.check, values), container_exe, binds)
+    with tempfile.TemporaryDirectory() as tmp:
+        log = Path(tmp) / "check.log"
+        rc = runner.run_logged(cmd, log, Path(tmp), None, NO_USER_SITE)
+        return rc == 0, utils.tail_lines(log)
+
+
+def run_checks(targets: list[CheckTarget], container_exe: str,
+               binds: list[str] | tuple[str, ...], logger: Logger) -> None:
+    """Smoke-test every target that has a check; raise ValidationError on the first failure."""
+    for label, spec in targets:
+        if not spec.check:
+            continue
+        ok, tail = run_check(label, spec, container_exe, binds)
+        if not ok:
+            raise ValidationError(f"smoke check failed for {label} — the tool is not usable:\n  "
+                                  + "\n  ".join(tail))
+        logger.log(f"  Check        : {label} OK")

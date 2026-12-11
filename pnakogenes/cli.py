@@ -47,6 +47,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--container_exe", default="singularity",
                     help="Container executable (default: singularity)")
     ap.add_argument("--list", action="store_true", help="List tools, versions and models; exit")
+    ap.add_argument("--check_tools", metavar="TOOL:VERSION[,...]",
+                    help="Run the smoke checks of these tools (e.g. annevo:2.3.3,gaqet:1.17.6); "
+                         "exit 0 if all pass, else 2")
     ap.add_argument("--check_registry", action="store_true",
                     help="Report registry paths that do not exist on this machine; exit")
     ap.add_argument("--allow_busy_gpu", action="store_true",
@@ -123,8 +126,64 @@ def load_extras_or_exit(path: Path | None) -> registry.Extras:
         fail(str(exc))
 
 
-def check_registry(reg: dict[str, dict[str, ToolSpec]], extras: registry.Extras) -> int:
-    """Print missing paths per tool version and in extras; 0 if all exist, else 2."""
+def tool_targets(names: str, reg: dict[str, dict[str, ToolSpec]],
+                 extras: registry.Extras) -> list[preflight.CheckTarget]:
+    """Resolve 'tool:version,...' to check targets: a predictor, 'gaqet' or a step.
+
+    A step matches by name or name prefix (agat → agat_gxf2gxf) and version.
+    """
+    targets: list[preflight.CheckTarget] = []
+    for text in [t.strip() for t in names.split(",") if t.strip()]:
+        tool, _, version = text.partition(":")
+        tool = tool.lower()
+        steps = [s for s in extras.steps.values()
+                 if (s.name == tool or s.name.startswith(tool + "_")) and s.version == version]
+        if version in reg.get(tool, {}):
+            targets.append((f"{tool} {version}", reg[tool][version]))
+        elif tool == "gaqet" and version in extras.gaqet:
+            targets.append((f"gaqet {version}", extras.gaqet[version]))
+        elif steps:
+            targets.append((f"{tool} {version}", steps[0]))
+        else:
+            known = [f"{t}:{v}" for t in sorted(reg) for v in sorted(reg[t])]
+            known += [f"gaqet:{v}" for v in sorted(extras.gaqet)]
+            known += [f"{s.name.split('_')[0]}:{s.version}" for s in extras.steps.values()]
+            raise utils.ValidationError(f"--check_tools: unknown '{text}'; known: "
+                                        + ", ".join(known))
+    return targets
+
+
+def check_tools(names: str, reg: dict[str, dict[str, ToolSpec]], extras: registry.Extras,
+                container_exe: str) -> int:
+    """Run the named tools' smoke checks; print one line each; 0 if all pass, else 2."""
+    try:
+        targets = tool_targets(names, reg, extras)
+    except utils.ValidationError as exc:
+        print(f"ERROR: {exc}")
+        return 2
+    return report_checks(targets, container_exe)
+
+
+def report_checks(targets: list[preflight.CheckTarget], container_exe: str) -> int:
+    """Run checks without stopping at the first failure; print results; 0 or 2."""
+    status = 0
+    for label, spec in targets:
+        if not spec.check:
+            print(f"{label}: no check")
+            continue
+        ok, tail = preflight.run_check(label, spec, container_exe, [str(registry.pnakogenes_home())]
+                                       if registry.pnakogenes_home().exists() else [])
+        print(f"{label}: {'OK' if ok else 'FAILED'}")
+        for line in [] if ok else tail:
+            print(f"    | {line}")
+        status = status if ok else 2
+    return status
+
+
+def check_registry(reg: dict[str, dict[str, ToolSpec]], extras: registry.Extras,
+                   container_exe: str = "singularity") -> int:
+    """Print missing paths per tool version and in extras, then run every smoke check;
+    0 if all is well, else 2."""
     extra_missing = registry.extra_missing_paths(extras)
     print(f"post-processing, GAQET and profiles: {'OK' if not extra_missing else 'MISSING'}")
     for p in extra_missing:
@@ -137,6 +196,12 @@ def check_registry(reg: dict[str, dict[str, ToolSpec]], extras: registry.Extras)
             for p in missing:
                 print(f"    not found: {p}")
             status = 2 if missing else status
+    targets = [(f"{t} {v}", s) for t in sorted(reg) for v, s in sorted(reg[t].items())]
+    targets += [(f"{s.name} {s.version}", s) for s in extras.steps.values()]
+    targets += [(f"gaqet {v}", q) for v, q in sorted(extras.gaqet.items())]
+    if any(spec.check for _, spec in targets):
+        print("smoke checks:")
+        status = report_checks(targets, container_exe) or status
     return status
 
 
@@ -165,6 +230,8 @@ def prepare(args: argparse.Namespace, reg: dict[str, dict[str, ToolSpec]],
     preflight.check_references(items, info, args.min_seqid_overlap)
     grun = gaqet.from_args(args, extras, logger)
     ctx.binds = run_binds(items, genome, base, grun)
+    preflight.run_checks(preflight.check_targets(items, grun.qc if grun else None),
+                         args.container_exe, ctx.binds, logger)
     if any(i.kind == "prediction" for i in items):
         preflight.check_gpu(gpu, args.allow_busy_gpu, logger)
     disk = preflight.check_disk(items, args, genome, base, gaqet_factors(items, ctx, grun),
@@ -236,7 +303,9 @@ def main(argv: list[str] | None = None) -> None:
         print("\n".join(registry.format_listing(reg) + registry.format_extras(extras)))
         return
     if args.check_registry:
-        sys.exit(check_registry(reg, extras))
+        sys.exit(check_registry(reg, extras, args.container_exe))
+    if args.check_tools:
+        sys.exit(check_tools(args.check_tools, reg, extras, args.container_exe))
     try:
         ctx, items, disk, grun = prepare(args, reg, extras)
         if args.dry_run:

@@ -74,7 +74,8 @@ def wrap_runtime(spec: ToolSpec | StepSpec | QcSpec, command: list[str], contain
 CONTAINER_ENV = {"SINGULARITYENV_PYTHONNOUSERSITE": "1", "APPTAINERENV_PYTHONNOUSERSITE": "1"}
 
 
-def run_logged(cmd: list[str], log: Path, cwd: Path, cuda: str | None) -> int:
+def run_logged(cmd: list[str], log: Path, cwd: Path, cuda: str | None,
+               extra_env: dict[str, str] | None = None) -> int:
     """Run cmd with its output in log; return the exit code.
 
     cuda=None leaves CUDA_VISIBLE_DEVICES as it is; "" hides every GPU; "0" picks GPU 0.
@@ -82,7 +83,7 @@ def run_logged(cmd: list[str], log: Path, cwd: Path, cuda: str | None) -> int:
     from ~/.local (e.g. an old pip --user install) before its own; these two variables
     reach only containers and switch that off.
     """
-    env = dict(os.environ) | CONTAINER_ENV
+    env = dict(os.environ) | CONTAINER_ENV | (extra_env or {})
     if cuda is not None:
         env["CUDA_VISIBLE_DEVICES"] = cuda
     with open(log, "w") as fh:
