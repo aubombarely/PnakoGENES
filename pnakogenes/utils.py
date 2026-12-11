@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import platform
 import resource
 import shutil
@@ -12,6 +13,10 @@ import sys
 from pathlib import Path
 
 from .log import Logger
+
+
+class ValidationError(Exception):
+    """A problem found before anything ran; the CLI reports it and exits 2."""
 
 
 # ── Paths and checkpoints ────────────────────────────────────────────────────
@@ -27,6 +32,25 @@ def checkpoint(path: Path, label: str, force: bool, logger: Logger) -> bool:
     """True (and log it) if path exists and is non-empty and force is off."""
     if not force and path.exists() and path.stat().st_size > 0:
         logger.log(f"  [checkpoint] {label} — {path.name} already exists, skipping")
+        return True
+    return False
+
+
+def partial_path(final: Path) -> Path:
+    """Where a step writes before its output is known to be complete."""
+    return final.with_name(final.name + ".partial")
+
+
+def promote(final: Path) -> None:
+    """Atomically move the finished partial file onto its final name."""
+    os.replace(partial_path(final), final)
+
+
+def discard_partial(final: Path) -> bool:
+    """Delete a partial file left by an interrupted run; True if there was one."""
+    part = partial_path(final)
+    if part.exists():
+        part.unlink()
         return True
     return False
 
