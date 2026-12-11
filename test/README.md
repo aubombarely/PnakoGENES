@@ -10,7 +10,7 @@ failure tests: `FAKEPRED_CRASH=1`, `FAKEAGAT_FAIL=1`, `FAKEGAQET_FAIL=1`,
 
 ```bash
 python3 test/make_test_data.py              # regenerate inputs (random.seed(42))
-python3 -m unittest discover -s test -v     # 82 tests, < 10 s
+python3 -m unittest discover -s test -v     # 88 tests, < 10 s
 ```
 
 Inputs: `test_pnakogenes.fasta` (3 × 10 kb, unmasked) and

@@ -32,8 +32,10 @@ def run_steps(item: Item, workdir: Path, logs: Path, container_exe: str,
     With no steps the raw file is copied. Returns the status record.
     """
     target = utils.partial_path(item.final)
+    utils.discard_partial(item.final)          # never promote a leftover from a crash
     cwd = workdir / "postprocess" / item.label
-    cwd.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(cwd, ignore_errors=True)
+    cwd.mkdir(parents=True)
     record: dict = {"status": "ran", "steps": [], "failed_step": None}
     src = item.raw
     for i, step in enumerate(item.steps, 1):

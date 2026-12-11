@@ -68,6 +68,14 @@ def clean_item(item: Item) -> None:
         item.raw.unlink(missing_ok=True)
 
 
+STALE = "annotation_changed"    # flag file: the annotation changed after it was assessed
+
+
+def gaqet_dir(item: Item, ctx: Context) -> Path:
+    """GAQET Basedir of an item (workdir/gaqet/<label>)."""
+    return ctx.workdir / "gaqet" / item.label
+
+
 # ── Prediction ───────────────────────────────────────────────────────────────
 def predict_raw(item: Item, ctx: Context) -> dict:
     """Produce item.raw through a partial file; return the predictor record."""
@@ -102,11 +110,35 @@ def final_is_current(item: Item, ctx: Context, old: dict) -> bool:
             and old.get("postprocess_steps") == [s.name for s in item.steps])
 
 
+def input_digest(item: Item, ctx: Context) -> str:
+    """sha256 of a reference's input file, computed once per invocation."""
+    key = f"input:{item.raw}"
+    if key not in ctx.cache:
+        ctx.cache[key] = utils.file_digest(item.raw)
+    return ctx.cache[key]
+
+
+def inputs_changed(item: Item, ctx: Context, old: dict) -> str | None:
+    """Why an earlier result no longer matches its inputs, or None."""
+    if not old:
+        return None
+    if old.get("genome_sha256") not in (None, genome_sha256(ctx)):
+        return "the genome file changed"
+    if item.kind == "reference" and old.get("input_sha256") not in (None, input_digest(item, ctx)):
+        return "the reference annotation changed"
+    return None
+
+
 def predict_item(item: Item, ctx: Context) -> dict:
     """Run (or skip) prediction and post-processing for one item; write its summary."""
-    if ctx.args.force:
-        clean_item(item)
     old = previous_summary(item, ctx)
+    changed = inputs_changed(item, ctx, old)
+    if changed:
+        ctx.logger.log(f"  [{item.short}] input changed since the last run ({changed}); "
+                       "redoing it")
+    if ctx.args.force or changed:
+        clean_item(item)
+        shutil.rmtree(gaqet_dir(item, ctx), ignore_errors=True)
     rec = {"short": item.short, "label": item.label, "kind": item.kind,
            "final": str(item.final), "annotation_changed": False,
            "predictor": old.get("predictor", {}), "postprocess": old.get("postprocess", {})}
@@ -134,6 +166,8 @@ def postprocess_item(item: Item, ctx: Context, had_final: bool) -> dict:
         ctx.logger.log(f"  [{item.short}] post-processing changed since the last run; "
                        "redoing it from the raw annotation")
         item.final.unlink()
+    if gaqet_dir(item, ctx).is_dir():          # its assessment is now stale, even after a crash
+        (gaqet_dir(item, ctx) / STALE).touch()
     post = postprocess.run_steps(item, ctx.workdir, ctx.logs, ctx.args.container_exe,
                                  ctx.logger, threads=ctx.args.threads)
     ok = post["status"] == "ran"
@@ -156,7 +190,7 @@ def provenance(item: Item, ctx: Context) -> dict:
               "genome_n_seqs": len(ctx.info.seqids),
               "genome_softmask_frac": round(ctx.info.softmask_frac, 4)}
     if item.kind == "reference":
-        return common | {"input": str(item.raw), "input_sha256": utils.file_digest(item.raw)}
+        return common | {"input": str(item.raw), "input_sha256": input_digest(item, ctx)}
     spec, model = item.spec, item.model
     return common | {
         "tool": spec.tool, "tool_version": spec.version, "runtime": spec.runtime,
@@ -264,24 +298,30 @@ def write_combined(records: list[dict], ctx: Context, extra: dict, t_start: floa
 def _rerun_reason(basedir: Path, rec: dict, grun: gaqet.GaqetRun, force: bool) -> str | None:
     """None to skip; '' for a first run; otherwise why the assessment is redone."""
     marker = basedir / gaqet.DONE
-    if gaqet.is_done(basedir, grun.fingerprint) and not rec["annotation_changed"] and not force:
+    stale = rec["annotation_changed"] or (basedir / STALE).exists()
+    if gaqet.is_done(basedir, grun.fingerprint) and not stale and not force:
         return None
     if marker.exists():
         if force:
             return "forced"
-        return "annotation changed" if rec["annotation_changed"] else "settings changed"
+        return "annotation changed" if stale else "settings changed"
     return "incomplete" if basedir.exists() and any(basedir.iterdir()) else ""
 
 
 def assess_item(item: Item, rec: dict, ctx: Context, grun: gaqet.GaqetRun,
                 cuda: str) -> dict:
     """Run (or skip) GAQET on one final annotation."""
-    basedir = ctx.workdir / "gaqet" / item.label
+    basedir = gaqet_dir(item, ctx)
     copy = ctx.results / f"{item.label}.GAQET.stats.tsv"
     reason = _rerun_reason(basedir, rec, grun, ctx.args.force)
     if reason is None:
-        ctx.logger.log(f"  [checkpoint] {item.short} — GAQET already done with these settings")
-        return {"status": "skipped", "stats": str(copy), "fingerprint": grun.fingerprint}
+        stats = gaqet.find_stats(basedir, item.short)
+        if stats is not None:
+            ctx.logger.log(f"  [checkpoint] {item.short} — GAQET already done with these "
+                           "settings")
+            shutil.copyfile(stats, copy)
+            return {"status": "skipped", "stats": str(copy), "fingerprint": grun.fingerprint}
+        reason = "incomplete"
     if reason:
         ctx.logger.log(f"  [{item.short}] GAQET again: {reason}")
     shutil.rmtree(basedir, ignore_errors=True)

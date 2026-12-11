@@ -7,6 +7,9 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
+from typing import NoReturn
+
+import yaml
 
 from . import VERSION, checks, gaqet, pipeline, plan, preflight, registry, runner, utils
 from .log import Logger, open_log, print_quote
@@ -97,21 +100,27 @@ def add_gaqet_flags(ap: argparse.ArgumentParser) -> None:
 
 
 # ── Registry commands ────────────────────────────────────────────────────────
+def fail(message: str) -> NoReturn:
+    """Report a problem found before anything ran and exit 2."""
+    print(f"ERROR: {message}", file=sys.stderr)
+    sys.exit(2)
+
+
 def load_or_exit(path: Path | None) -> dict[str, dict[str, ToolSpec]]:
     """Load the registry, exiting with a clear message on error."""
     reg_path = path or registry.default_registry_path(REPO_ROOT)
     try:
         return registry.load_registry(reg_path)
-    except (RegistryError, OSError) as exc:
-        sys.exit(f"ERROR: {exc}")
+    except (RegistryError, OSError, yaml.YAMLError) as exc:
+        fail(str(exc))
 
 
 def load_extras_or_exit(path: Path | None) -> registry.Extras:
     """Load the post-processing/GAQET sections, exiting with a clear message on error."""
     try:
         return registry.load_extras(path or registry.default_registry_path(REPO_ROOT))
-    except (RegistryError, OSError) as exc:
-        sys.exit(f"ERROR: {exc}")
+    except (RegistryError, OSError, yaml.YAMLError) as exc:
+        fail(str(exc))
 
 
 def check_registry(reg: dict[str, dict[str, ToolSpec]], extras: registry.Extras) -> int:
@@ -225,8 +234,9 @@ def main(argv: list[str] | None = None) -> None:
             ctx.logger.log("  Exiting (--dry_run).")
             return
     except utils.ValidationError as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
-        sys.exit(2)
+        fail(str(exc))
+    except (ValueError, OSError, yaml.YAMLError) as exc:      # unreadable input files
+        fail(f"could not read an input file: {exc}")
     sys.exit(run_all(ctx, items, disk, grun))
 
 

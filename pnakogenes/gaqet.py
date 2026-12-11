@@ -29,8 +29,13 @@ DONE = "gaqet.done"
 # ── Settings ─────────────────────────────────────────────────────────────────
 def _read_config(path: Path, logger: object) -> dict:
     """A GAQET-style YAML without the keys PnakoGENES sets per annotation."""
-    with open(path) as fh:
-        data = yaml.safe_load(fh) or {}
+    try:
+        with open(path) as fh:
+            data = yaml.safe_load(fh) or {}
+    except yaml.YAMLError as exc:
+        raise ValidationError(f"--gaqet_config is not valid YAML: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValidationError("--gaqet_config must be a YAML mapping of GAQET keys")
     dropped = [k for k in PER_RUN_KEYS if k in data]
     if dropped:
         logger.log(f"  WARNING: --gaqet_config keys ignored (set per annotation by "
