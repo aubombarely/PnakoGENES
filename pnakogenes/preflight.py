@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import shutil
 import tempfile
+import os
 from pathlib import Path
 
 from . import checks, registry, runner, utils
@@ -156,14 +157,38 @@ def run_check(label: str, spec: object, container_exe: str,
         return rc == 0, utils.tail_lines(log)
 
 
+def install_hint(label: str) -> str:
+    """How to install the tool behind a check label such as 'gaqet 1.17.6'."""
+    name, _, version = label.partition(" ")
+    if name.startswith("agat"):
+        return ("run scripts/pnakogenes_install.sh with any tool "
+                f"(AGAT {version} is installed with every tool)")
+    return f"run scripts/pnakogenes_install.sh --{name} {version}"
+
+
+def _not_installed(spec: object) -> list[str]:
+    """Env or image paths under $PNAKOGENES_HOME that do not exist."""
+    home = registry.pnakogenes_home()
+    paths = [getattr(spec, "image", None)]
+    env = getattr(spec, "conda_env", None)
+    paths.append(env if env and "/" in env else None)
+    return [p for p in paths
+            if p and Path(os.path.realpath(p)).is_relative_to(home) and not Path(p).exists()]
+
+
 def run_checks(targets: list[CheckTarget], container_exe: str,
                binds: list[str] | tuple[str, ...], logger: Logger) -> None:
     """Smoke-test every target that has a check; raise ValidationError on the first failure."""
     for label, spec in targets:
+        missing = _not_installed(spec)
+        if missing:
+            raise ValidationError(f"{label} is not installed ({', '.join(missing)} not found): "
+                                  + install_hint(label))
         if not spec.check:
             continue
         ok, tail = run_check(label, spec, container_exe, binds)
         if not ok:
             raise ValidationError(f"smoke check failed for {label} — the tool is not usable:\n  "
-                                  + "\n  ".join(tail))
+                                  + "\n  ".join(tail) + "\nTo reinstall: "
+                                  + install_hint(label) + " --force")
         logger.log(f"  Check        : {label} OK")

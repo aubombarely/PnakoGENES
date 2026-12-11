@@ -104,10 +104,11 @@ def default_registry_path(repo_root: Path) -> Path:
 def pnakogenes_home() -> Path:
     """Where pnakogenes_install.sh puts the tools: $PNAKOGENES_HOME, else ~/pnakogenes_tools.
 
-    Always absolute and normalised, so the installer and the runner agree.
+    Always absolute, normalised and with symlinks resolved, so the installer, the runner
+    and the container binds (which are resolved) all use the same path.
     """
     raw = os.environ.get(HOME_VAR) or HOME_DEFAULT
-    return Path(os.path.abspath(os.path.expanduser(raw)))
+    return Path(os.path.realpath(os.path.expanduser(raw)))
 
 
 def load_registry(path: Path) -> dict[str, dict[str, ToolSpec]]:

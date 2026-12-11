@@ -22,11 +22,11 @@ STUBS = TEST / "stubs"
 
 
 class Install:
-    """One installer home (with a space in its path) and its stub call log."""
+    """One installer home and its stub call log."""
 
     def __init__(self) -> None:
         self.tmp = Path(tempfile.mkdtemp())
-        self.home = self.tmp / "my tools"
+        self.home = self.tmp / "my_tools"
         self.calls = self.tmp / "calls.txt"
 
     def run(self, *args: str, env: dict | None = None, cwd: Path | None = None,
@@ -151,6 +151,63 @@ class TestInstaller(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         for prefix in ("conda create", "apptainer pull", "git clone"):
             self.assertEqual(inst.call_lines(prefix), [], prefix)
+
+    def test_space_in_home_rejected(self) -> None:
+        inst = Install()
+        res = inst.run("--gaqet", "1.17.6", home=str(inst.tmp / "my tools"))
+        self.assertEqual(res.returncode, 2, res.stderr)
+        self.assertIn("space", res.stderr)
+        self.assertEqual(inst.call_lines("conda create"), [])
+
+    def test_models_added_and_repaired_on_rerun(self) -> None:
+        inst = Install()
+        self.assertEqual(inst.run("--helixer", "0.3.8", "--helixer_models", "land_plant").returncode, 0)
+        n_pull = len(inst.call_lines("apptainer pull"))
+        res = inst.run("--helixer", "0.3.8", "--helixer_models", "fungi")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        models = inst.home / "models" / "helixer"
+        self.assertTrue((models / "fungi" / "fungi_v0.3_a_0100.h5").exists())
+        (models / "land_plant" / "land_plant_v0.3_a_0080.h5").unlink()
+        res = inst.run("--helixer", "0.3.8", "--helixer_models", "land_plant")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue((models / "land_plant" / "land_plant_v0.3_a_0080.h5").exists())
+        self.assertEqual(len(inst.call_lines("apptainer pull")), n_pull)
+
+    def test_tiberius_weights_repaired_on_rerun(self) -> None:
+        inst = Install()
+        inst.run("--tiberius", "2.0.9", "--tiberius_models", "angiosperms")
+        weights = inst.home / "models" / "tiberius" / "2.0.9" / "angiosperms"
+        import shutil
+        shutil.rmtree(weights)
+        n_pull = len(inst.call_lines("apptainer pull"))
+        res = inst.run("--tiberius", "2.0.9", "--tiberius_models", "angiosperms")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue(weights.is_dir())
+        self.assertEqual(len(inst.call_lines("apptainer pull")), n_pull)
+
+    def test_unknown_model_name(self) -> None:
+        inst = Install()
+        res = inst.run("--helixer", "0.3.8", "--helixer_models", "land_plants")
+        self.assertEqual(res.returncode, 2, res.stderr)
+        self.assertIn("land_plant", res.stderr)
+        self.assertEqual(inst.call_lines("apptainer pull"), [])
+
+    def test_failing_nvidia_smi_is_not_fatal(self) -> None:
+        inst = Install()
+        res = inst.run("--gaqet", "1.17.6", env={"STUB_NVSMI_RC": "18"})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("WARNING", res.stderr)
+
+    def test_caches_under_home_and_no_user_site(self) -> None:
+        inst = Install()
+        inst.run("--helixer", "0.3.8", "--helixer_models", "fungi")
+        envs = inst.call_lines("apptainer-env")
+        self.assertTrue(envs)
+        home = inst.home.resolve()          # the installer resolves symlinks (/tmp → /private/tmp)
+        for line in envs:
+            self.assertIn(f"cache={home}/cache", line)
+            self.assertIn(f"tmp={home}/cache", line)
+            self.assertIn("nus=1", line)
 
     def test_list(self) -> None:
         res = Install().run("--list")

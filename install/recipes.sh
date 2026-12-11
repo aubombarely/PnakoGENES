@@ -4,8 +4,10 @@
 # have a matching entry in registry/default.yaml (test_installer checks both ways).
 # Each recipe installs into the layout described in registry/default.yaml:
 #   $PNAKOGENES_HOME/{envs,images,sw,models}/...
-# Helpers used below (make_env, pull_image, clone_at, fetch_weights, link_models)
-# are defined in the installer.
+# Helpers used below (make_env, pull_image, clone_at, fetch_weights, link_models,
+# models_added)
+# are defined in the installer. A models_<tool>_<ver> function, when present, fetches
+# missing models; the installer also runs it for a tool that is already installed.
 
 RECIPE_VERSIONS=(helixer:0.3.8 tiberius:2.0.9 annevo:2.3.3 gaqet:1.17.6 agat:1.7.0)
 
@@ -46,16 +48,31 @@ install_annevo_2_3_3() {
 # fetch_helixer_models.py (models also on Zenodo record 17850139). Images older than
 # v0.3.8 trust a compromised root CA (helixer-docker README), so 0.3.4 is not offered.
 HELIXER_LINEAGES=(vertebrate invertebrate land_plant fungi)
+helixer_model_file() {        # lineage → the model file registry/default.yaml expects
+    case "$1" in
+        vertebrate)   echo vertebrate_v0.3_m_0080.h5 ;;
+        invertebrate) echo invertebrate_v0.3_m_0100.h5 ;;
+        land_plant)   echo land_plant_v0.3_a_0080.h5 ;;
+        fungi)        echo fungi_v0.3_a_0100.h5 ;;
+        *)            return 1 ;;
+    esac
+}
 install_helixer_0_3_8() {
-    local img="$PNK_HOME/images/helixer_v0.3.8.sif" lin
+    local img="$PNK_HOME/images/helixer_v0.3.8.sif"
     pull_image "$img" docker://gglyptodon/helixer-docker:helixer_v0.3.8_cuda_12.2.2-cudnn8
+    models_helixer_0_3_8
+    record helixer 0.3.8 image="$img" sha256_of="$img"
+}
+models_helixer_0_3_8() {      # fetch the selected lineage models that are missing
+    local img="$PNK_HOME/images/helixer_v0.3.8.sif" lin file
     for lin in $(models_for helixer "${HELIXER_LINEAGES[*]}"); do
+        file="$PNK_HOME/models/helixer/$lin/$(helixer_model_file "$lin")"
+        [ -s "$file" ] && continue
         run_logged "$CONTAINER" exec --bind "$PNK_HOME" "$img" fetch_helixer_models.py \
             -l "$lin" --custom-path "$PNK_HOME/models/helixer"
-        ls "$PNK_HOME/models/helixer/$lin/"*.h5 >/dev/null 2>&1 \
-            || { log "ERROR: no Helixer model downloaded for $lin"; return 1; }
+        [ -s "$file" ] || { log "ERROR: Helixer model $file was not downloaded"; return 1; }
+        models_added "helixer $lin"
     done
-    record helixer 0.3.8 image="$img" sha256_of="$img"
 }
 
 # ── Tiberius 2.0.9 ── image from Docker Hub; weights pre-downloaded (weights_url of each
@@ -78,11 +95,19 @@ tiberius_weights() {          # model name → weights archive (bash 3.2: no ass
     esac
 }
 install_tiberius_2_0_9() {
-    local img="$PNK_HOME/images/tiberius_v2.0.9.sif" m archive
+    local img="$PNK_HOME/images/tiberius_v2.0.9.sif"
     pull_image "$img" docker://gaiusaugustus/tiberius:2.0.9
+    models_tiberius_2_0_9
+    record tiberius 2.0.9 image="$img" sha256_of="$img"
+}
+models_tiberius_2_0_9() {     # fetch the selected weights that are missing
+    local dir="$PNK_HOME/models/tiberius/2.0.9" m archive
     for m in $(models_for tiberius "${TIBERIUS_MODELS[*]}"); do
         archive="$(tiberius_weights "$m")" || { log "ERROR: unknown Tiberius model $m"; return 1; }
-        fetch_weights "$TIBERIUS_WEIGHTS_URL/$archive" "$PNK_HOME/models/tiberius/2.0.9"
+        [ -d "$dir/${archive%.tar.gz}" ] && continue
+        fetch_weights "$TIBERIUS_WEIGHTS_URL/$archive" "$dir"
+        [ -d "$dir/${archive%.tar.gz}" ] \
+            || { log "ERROR: $archive did not unpack to ${archive%.tar.gz}/"; return 1; }
+        models_added "tiberius $m"
     done
-    record tiberius 2.0.9 image="$img" sha256_of="$img"
 }

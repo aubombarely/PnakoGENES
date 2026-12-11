@@ -141,15 +141,22 @@ link_models() {         # link_models SOURCE_DIR LINK
     rm -rf "$2"
     ln -s "$1" "$2"
 }
-fetch_weights() {       # fetch_weights URL DIR — download, extract, remove the archive
-    local url="$1" dir="$2" file
-    file="$dir/$(basename "$url")"
+fetch_weights() {       # fetch_weights URL DIR — download and extract in a temp dir, then move
+    local url="$1" dir="$2" tmp entry
     mkdir -p "$dir"
-    rm -f "$file" "$file.partial"
-    run_logged curl -fsSL -o "$file.partial" "$url"
-    mv "$file.partial" "$file"
-    run_logged tar -xzf "$file" -C "$dir"
-    rm -f "$file"
+    tmp="$(mktemp -d "$dir/.partial.XXXXXX")"
+    run_logged curl -fsSL -o "$tmp/archive.tar.gz" "$url" || { rm -rf "$tmp"; return 1; }
+    run_logged tar -xzf "$tmp/archive.tar.gz" -C "$tmp" || { rm -rf "$tmp"; return 1; }
+    rm -f "$tmp/archive.tar.gz"
+    for entry in "$tmp"/*; do
+        rm -rf "$dir/$(basename "$entry")"
+        mv "$entry" "$dir/"
+    done
+    rm -rf "$tmp"
+}
+models_added() {        # note that a re-run fetched models (shown in the status table)
+    log "  added model: $*"
+    [ -z "$LOG_FILE" ] || echo "$*" >>"$LOG_FILE.models_added"
 }
 models_for() {          # models_for TOOL "DEFAULTS" — user's selection or the defaults
     local chosen=""
@@ -161,7 +168,7 @@ models_for() {          # models_for TOOL "DEFAULTS" — user's selection or the
 }
 
 # ── Checks ───────────────────────────────────────────────────────────────────
-abs_path() { python3 -c 'import os,sys; print(os.path.abspath(os.path.expanduser(sys.argv[1])))' "$1"; }
+abs_path() { python3 -c 'import os,sys; print(os.path.realpath(os.path.expanduser(sys.argv[1])))' "$1"; }
 smoke_ok() {            # smoke_ok tool:version — the registry's check and paths
     local out rc=0
     out="$(PYTHONNOUSERSITE=1 python3 "$REPO/scripts/PnakoGENES.py" --registry "$REGISTRY" \
@@ -196,7 +203,7 @@ preflight() {
     command -v conda >/dev/null \
         || die "conda not found. Install Miniforge (https://github.com/conda-forge/miniforge), then rerun"
     local cv
-    cv="$(conda --version 2>/dev/null | awk '{print $2}')"
+    cv="$(conda --version 2>/dev/null | awk '{print $2}')" || cv=""
     [ "${cv%%.*}" -ge 23 ] 2>/dev/null || die "conda ${cv:-unknown} is too old: version 23 or newer is needed"
     if wants helixer || wants tiberius; then
         [ -n "$CONTAINER" ] || die "Helixer and Tiberius need Apptainer or Singularity, and neither was found"
@@ -210,7 +217,7 @@ preflight() {
     [ "$free" -ge "$need" ] || die "not enough disk space under $PNK_HOME (use --prefix on a larger disk)"
     if command -v nvidia-smi >/dev/null; then
         local drv
-        drv="$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -1)"
+        drv="$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -1)" || drv=""
         log "  NVIDIA driver: ${drv:-unknown}"
         if python3 -c 'import sys; v=[int(x) for x in sys.argv[1].split(".")[:2]]; sys.exit(0 if v >= [525, 60] else 1)' "${drv:-0.0}" 2>/dev/null; then :; else
             log "  WARNING: driver older than 525.60; ANNEVO (pytorch-cuda 12.1) will not use the GPU"
@@ -222,13 +229,27 @@ preflight() {
 
 # ── Main ─────────────────────────────────────────────────────────────────────
 PNK_HOME="$(abs_path "$PREFIX")"
+case "$PNK_HOME" in
+    *" "*) die "the tools folder '$PNK_HOME' contains a space; conda envs break there. Use --prefix with a path without spaces" ;;
+esac
 export PNAKOGENES_HOME="$PNK_HOME"
+# Nothing from ~/.local may leak into installs or smoke checks, and container caches and
+# temp files stay under the tools folder (not in a possibly small or shared $HOME or /tmp).
+export PYTHONNOUSERSITE=1 APPTAINERENV_PYTHONNOUSERSITE=1 SINGULARITYENV_PYTHONNOUSERSITE=1
+export APPTAINER_CACHEDIR="$PNK_HOME/cache" APPTAINER_TMPDIR="$PNK_HOME/cache"
+export SINGULARITY_CACHEDIR="$PNK_HOME/cache" SINGULARITY_TMPDIR="$PNK_HOME/cache"
 CONTAINER="$(command -v apptainer || command -v singularity || true)"
 CONTAINER="${CONTAINER:+$(basename "$CONTAINER")}"
 [ -n "$CONTAINER" ] || CONTAINER=singularity_not_found
 
 for t in "${REQUESTED[@]+"${REQUESTED[@]}"}"; do
     is_recipe "$t" || die "no recipe for $t. Available: ${RECIPE_VERSIONS[*]}"
+done
+for m in ${HELIXER_MODELS//,/ }; do
+    helixer_model_file "$m" >/dev/null || die "unknown Helixer model '$m'. Available: ${HELIXER_LINEAGES[*]}"
+done
+for m in ${TIBERIUS_SELECTED//,/ }; do
+    tiberius_weights "$m" >/dev/null || die "unknown Tiberius model '$m'. Available: ${TIBERIUS_MODELS[*]}"
 done
 TARGETS=("${REQUESTED[@]+"${REQUESTED[@]}"}")
 if [ ${#TARGETS[@]} -eq 0 ]; then
@@ -258,7 +279,7 @@ fi
 
 preflight
 CONTAINER="${CONTAINER:-singularity}"
-mkdir -p "$PNK_HOME/logs"
+mkdir -p "$PNK_HOME/logs" "$PNK_HOME/cache"
 LOG_FILE="$PNK_HOME/logs/install.$(date +%Y%m%d-%H%M%S).log"
 { echo "pnakogenes_install.sh $VERSION — $(date '+%Y-%m-%d %H:%M:%S')"
   echo "User: $(whoami)  Host: $(hostname)  Command: $0 ${REQUESTED[*]+${REQUESTED[*]}}"; } >>"$LOG_FILE"
@@ -275,12 +296,27 @@ failed=0
 for t in "${TARGETS[@]}"; do
     name="${t%%:*}"; ver="${t#*:}"
     banner "$name $ver"
+    fn="install_${name}_$(echo "$ver" | tr . _)"
+    mfn="models_${name}_$(echo "$ver" | tr . _)"
     if [ "$FORCE" = 0 ] && ! half_made "$t" && smoke_ok "$t"; then
         log "  $t already installed and working — skipped (use --force to reinstall)"
+        if declare -F "$mfn" >/dev/null; then
+            rm -f "$LOG_FILE.models_added"
+            set +e
+            ( set -e; "$mfn" )
+            rc=$?
+            set -e
+            if [ $rc -ne 0 ]; then
+                log "  $t models FAILED (exit $rc) — see $LOG_FILE"
+                STATUS_LINES+=("$name $ver models-failed -"); failed=1; continue
+            fi
+            if [ -s "$LOG_FILE.models_added" ]; then
+                STATUS_LINES+=("$name $ver models-added ok"); rm -f "$LOG_FILE.models_added"; continue
+            fi
+        fi
         STATUS_LINES+=("$name $ver skipped ok")
         continue
     fi
-    fn="install_${name}_$(echo "$ver" | tr . _)"
     set +e
     ( set -e; "$fn" )
     rc=$?

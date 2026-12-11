@@ -71,7 +71,10 @@ def wrap_runtime(spec: ToolSpec | StepSpec | QcSpec, command: list[str], contain
 
 
 # ── Execution ────────────────────────────────────────────────────────────────
-CONTAINER_ENV = {"SINGULARITYENV_PYTHONNOUSERSITE": "1", "APPTAINERENV_PYTHONNOUSERSITE": "1"}
+# Python must not load packages from ~/.local (e.g. an old pip --user install): neither in
+# conda/local runs (PYTHONNOUSERSITE) nor inside containers, which mount $HOME.
+CONTAINER_ENV = {"PYTHONNOUSERSITE": "1", "SINGULARITYENV_PYTHONNOUSERSITE": "1",
+                 "APPTAINERENV_PYTHONNOUSERSITE": "1"}
 
 
 def run_logged(cmd: list[str], log: Path, cwd: Path, cuda: str | None,

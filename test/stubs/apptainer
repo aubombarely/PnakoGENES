@@ -10,6 +10,11 @@ from _stub_common import log_call, smoke_rc  # noqa: E402
 HELIXER = {"vertebrate": "vertebrate_v0.3_m_0080.h5", "invertebrate": "invertebrate_v0.3_m_0100.h5",
            "land_plant": "land_plant_v0.3_a_0080.h5", "fungi": "fungi_v0.3_a_0100.h5"}
 log_call("apptainer")
+if os.environ.get("STUB_CALLS"):
+    with open(os.environ["STUB_CALLS"], "a") as fh:
+        fh.write("apptainer-env cache=%s tmp=%s nus=%s\n" % (
+            os.environ.get("APPTAINER_CACHEDIR", ""), os.environ.get("APPTAINER_TMPDIR", ""),
+            os.environ.get("APPTAINERENV_PYTHONNOUSERSITE", "")))
 args = sys.argv[1:]
 if args[:1] == ["--version"]:
     print("apptainer version 1.3.4")

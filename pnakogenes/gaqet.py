@@ -114,20 +114,19 @@ def db_paths(settings: dict) -> list[str]:
     return paths
 
 
-def path_env(settings: dict) -> dict[str, str] | None:
-    """PATH with InterProScan's folder first, when the databases file names it."""
-    ipr = settings.get("INTERPROSCAN")
-    if not ipr:
-        return None
-    return {"PATH": str(Path(str(ipr)).parent) + os.pathsep + os.environ.get("PATH", "")}
-
-
 def validate_settings(settings: dict, databases: Path | None = None) -> None:
     """Every selected analysis has its keys, and every database file exists."""
     if not settings.get("Analysis"):
         raise ValidationError("GAQET 'Analysis' list is empty (all analyses skipped?)")
+    tags = settings.get("PROTHOMOLOGY_tags")
+    if tags is not None and not (isinstance(tags, list) and all(isinstance(t, dict) for t in tags)):
+        raise ValidationError("PROTHOMOLOGY_tags must be a list of NAME: path entries, e.g.\n"
+                              "  PROTHOMOLOGY_tags:\n    - SWISSPROT: /path/uniprot_sprot.dmnd")
+    required = dict(REQUIRED)
+    if databases is not None:              # installer layout: InterProScan comes from the file
+        required["DETENGA"] = REQUIRED["DETENGA"] + [("INTERPROSCAN", "the databases file")]
     for analysis in settings["Analysis"]:
-        for key, source in REQUIRED.get(analysis, []):
+        for key, source in required.get(analysis, []):
             if settings.get(key) in (None, "", []):
                 where = (f"fill it in {databases}" if databases and key in DB_KEYS
                          else f"supply it with {source}")
@@ -193,11 +192,26 @@ def find_stats(basedir: Path, short: str) -> Path | None:
     return found[0] if len(found) == 1 else None
 
 
+IPR_WRAPPER = ["sh", "-c", 'PATH="$0:$PATH"; exec "$@"']
+
+
 def command(qc: QcSpec, config: Path, short: str, container_exe: str,
-            binds: list[str] | tuple[str, ...] = ()) -> list[str]:
-    """The GAQET command for one annotation."""
+            binds: list[str] | tuple[str, ...] = (), ipr_dir: str | None = None) -> list[str]:
+    """The GAQET command for one annotation.
+
+    ipr_dir (InterProScan's folder) is put first on PATH *inside* the runtime, so it wins
+    over anything the activated conda env puts on PATH.
+    """
     inner = runner.fill_template(qc.command, {"config": str(config), "label": short})
+    if ipr_dir:
+        inner = [*IPR_WRAPPER, ipr_dir, *inner]
     return runner.wrap_runtime(qc, inner, container_exe, binds)
+
+
+def interproscan_dir(settings: dict) -> str | None:
+    """Folder of the INTERPROSCAN script from the databases file, if given."""
+    ipr = settings.get("INTERPROSCAN")
+    return str(Path(str(ipr)).parent) if ipr else None
 
 
 def plot_command(qc: QcSpec, table: Path, figure: Path, container_exe: str,

@@ -25,6 +25,18 @@
 - The default registry is `registry/default.yaml` (was `salvia.yaml`; use
   `--registry registry/salvia.yaml` for the shared Salvia install).
 - `--dry_run` creates the output folders (container binds need existing paths).
+- `PYTHONNOUSERSITE=1` is now also set for conda and local runs, not only containers.
+- `$PNAKOGENES_HOME` is resolved through symlinks, so it matches the container binds.
+- GAQET: with a databases file, DETENGA needs `INTERPROSCAN` there; InterProScan's
+  folder is put first on PATH inside the GAQET env (conda activation no longer hides it);
+  a `PROTHOMOLOGY_tags` that is not a list is a clear error.
+- A tool whose env or image is missing from `$PNAKOGENES_HOME` stops the run with the
+  install command to use.
+- Installer: reruns fetch missing or removed models; unknown `--helixer_models` /
+  `--tiberius_models` names are rejected before anything is downloaded; weights are
+  unpacked in a temp folder and moved into place; a tools folder with a space is
+  rejected; a failing `nvidia-smi` or `conda --version` is no longer fatal; container
+  caches and temp files go to `$PNAKOGENES_HOME/cache`; `~/.local` is ignored.
 
 ## [v0.2.1] — 2026-12-11
 

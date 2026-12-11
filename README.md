@@ -85,7 +85,12 @@ $PNAKOGENES_HOME/
   is a failed install, and PnakoGENES runs the same tests before every run, so a
   broken environment stops a run in seconds, before any GPU work.
 - Rerunning skips what is installed and working; `--force` reinstalls. An
-  interrupted install is redone.
+  interrupted install is redone. A rerun still fetches any selected Helixer or
+  Tiberius model that is missing, so `--helixer_models fungi` on an existing install
+  adds that model, and a deleted model is fetched again (the status shows
+  `models-added`).
+- The tools folder must not contain spaces (conda envs break there). Container
+  caches and temp files go to `$PNAKOGENES_HOME/cache`, which can be deleted.
 - `--prefix DIR` installs somewhere else (e.g. a large disk); then run PnakoGENES with
   `PNAKOGENES_HOME=DIR`. Deleting the folder uninstalls everything.
 - `--helixer_models land_plant,fungi` and `--tiberius_models angiosperms` limit the
