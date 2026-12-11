@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/PnakoGENES_logo.svg" width="260"/></p>
 
 <p align="center">
-<img src="https://img.shields.io/badge/version-v0.2.1-teal"/>
+<img src="https://img.shields.io/badge/version-v0.3.0-teal"/>
 <img src="https://img.shields.io/badge/python-3.10%2B-blue"/>
 <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey"/>
 · <a href="CHANGELOG.md">Changelog</a>
@@ -48,18 +48,74 @@ conda activate pnakogenes
 | pyyaml | 6.0.3 | read the registry |
 | codecarbon | 3.3.2 (optional) | carbon footprint |
 | singularity / apptainer | — | container tools (Helixer, Tiberius) |
-| conda | — | conda tools (ANNEVO, AGAT and GAQET in env `GAQET`) |
+| conda | ≥ 23 | conda tools (ANNEVO, AGAT, GAQET) |
+| git, curl | — | the installer (ANNEVO code, Tiberius weights) |
 | nvidia-smi | — | GPU checks |
 
-The predictors, AGAT and GAQET are **not** installed by this environment: they run from the
-images and environments in the registry (on Salvia: `/data/shared_dbs/genemodels`,
-set up by `sysadmin/annotation_beglab`).
+The predictors, AGAT and GAQET are **not** in this environment: install them with
+`scripts/pnakogenes_install.sh` (next section).
+
+## Installation of the tools
+
+`scripts/pnakogenes_install.sh` installs pinned builds of the tools **for your user**,
+all under one folder, `$PNAKOGENES_HOME` (default `~/pnakogenes_tools`). The runner
+finds them through `registry/default.yaml`.
+
+```bash
+conda activate pnakogenes
+bash scripts/pnakogenes_install.sh --list            # versions with a recipe
+bash scripts/pnakogenes_install.sh --helixer 0.3.8 --annevo 2.3.3 --tiberius 2.0.9 --gaqet 1.17.6
+bash scripts/pnakogenes_install.sh --check           # rerun the smoke tests later
+```
+
+```
+$PNAKOGENES_HOME/
+├── envs/pnakogenes_annevo_v2.3.3/       conda envs, created by path
+├── envs/pnakogenes_gaqet_v1.17.6/       (AGAT 1.7.0 is always installed)
+├── images/helixer_v0.3.8.sif            Apptainer/Singularity images
+├── images/tiberius_v2.0.9.sif
+├── sw/ANNEVO_v2.3.3/                    ANNEVO code at its pinned commit
+├── models/{helixer,annevo,tiberius}/…   model files and pre-downloaded weights
+├── gaqet_databases.yaml                 GAQET database paths — you fill this in
+├── install_manifest.json                what was installed, when, checksums
+└── logs/install.<date>.log
+```
+
+- Every tool ends with its **smoke test** (the registry's `check:`). A failed test
+  is a failed install, and PnakoGENES runs the same tests before every run, so a
+  broken environment stops a run in seconds, before any GPU work.
+- Rerunning skips what is installed and working; `--force` reinstalls. An
+  interrupted install is redone.
+- `--prefix DIR` installs somewhere else (e.g. a large disk); then run PnakoGENES with
+  `PNAKOGENES_HOME=DIR`. Deleting the folder uninstalls everything.
+- `--helixer_models land_plant,fungi` and `--tiberius_models angiosperms` limit the
+  model downloads (default: all).
+- `--register_envs` adds the envs folder to conda's `envs_dirs` (it edits
+  `~/.condarc`), so `conda activate pnakogenes_annevo_v2.3.3` works by name.
+  Without it: `conda activate $PNAKOGENES_HOME/envs/pnakogenes_annevo_v2.3.3`.
+
+**GAQET databases are not installed.** Fill in `$PNAKOGENES_HOME/gaqet_databases.yaml`
+(written once, never overwritten). It takes only paths:
+
+- `OMARK_db`: OMArk's `LUCA.h5`. It must be the **Jul2024** release
+  (https://omabrowser.org/All.Jul2024/LUCA.h5): the GAQET README warns that the bundled
+  OMArk fails with later releases.
+- `PROTHOMOLOGY_tags`: DIAMOND protein databases, e.g. `- SWISSPROT: /path/uniprot_sprot.dmnd`.
+- `INTERPROSCAN`: `interproscan.sh` of InterProScan 5.72 installed from GitHub with its
+  data (DeTEnGA needs it). Its folder is put first on GAQET's `PATH`.
+
+BUSCO downloads its lineage during the GAQET run, so that step needs internet.
+
+**Shared Salvia install.** To use the images and envs already on Salvia
+(`/data/shared_dbs/genemodels`, set up by `sysadmin/annotation_beglab`), run with
+`--registry registry/salvia.yaml` or `export PNAKOGENES_REGISTRY=…/registry/salvia.yaml`.
 
 ## Usage
 
 ```bash
 python3 scripts/PnakoGENES.py --list                 # tools, steps, GAQET, profiles
-python3 scripts/PnakoGENES.py --check_registry       # do all registry paths exist here?
+python3 scripts/PnakoGENES.py --check_registry       # do all registry paths exist and work?
+python3 scripts/PnakoGENES.py --check_tools annevo:2.3.3,gaqet:1.17.6   # smoke tests
 
 python3 scripts/PnakoGENES.py \
     --genome genome.fasta \
@@ -76,7 +132,8 @@ A single prediction still works with the v0.1.0 flags
 is used instead of `--version`, which prints PnakoGENES's own version.
 
 **GAQET settings** come from, in increasing precedence: a registry profile
-(`--gaqet_profile`), a GAQET-style YAML (`--gaqet_config`; per-annotation keys
+(`--gaqet_profile`), `$PNAKOGENES_HOME/gaqet_databases.yaml` (database paths only),
+a GAQET-style YAML (`--gaqet_config`; per-annotation keys
 such as `Assembly` or `Annotation` in it are ignored), and the flags `--taxid`,
 `--busco_lineages`, `--detenga_db`, `--skip_gaqet`. All annotations of a run are
 assessed with the same settings.
@@ -93,7 +150,7 @@ assessed with the same settings.
 | `--output` | — | Output directory |
 | `--species` | genome stem | Species name (Helixer writes it into the GFF3) |
 | `--threads` | 8 | CPU threads for predictors and post-processing |
-| `--registry` | `$PNAKOGENES_REGISTRY` or `registry/salvia.yaml` | Registry YAML |
+| `--registry` | `$PNAKOGENES_REGISTRY` or `registry/default.yaml` | Registry YAML (`registry/salvia.yaml` for the shared Salvia install) |
 | `--container_exe` | `singularity` | Container executable |
 | `--no_postprocess` | | Keep the raw output as the final GFF3 (no AGAT) |
 | `--microexon_max` | 6 | Internal exons of this length or shorter count as micro-exons |
@@ -110,7 +167,8 @@ assessed with the same settings.
 | `--gaqet_version` | highest in registry | GAQET version |
 | `--plot_format` | `pdf` | GAQET_PLOT format(s), comma-separated |
 | `--list` | | List tools, versions, models, steps, GAQET, profiles and exit |
-| `--check_registry` | | Report registry paths missing on this machine and exit |
+| `--check_registry` | | Report missing registry paths, run every smoke test, and exit |
+| `--check_tools` | | `TOOL:VERSION[,…]`: run these tools' smoke tests; exit 0 or 2 |
 | `--allow_busy_gpu` | | Run even if the GPU already has load |
 | `--skip_softmask_check` | | Allow a soft-masking model on an unmasked genome |
 | `--force` | | Rerun every step even if its output exists |
@@ -181,7 +239,8 @@ Run the same command again: only what failed or never finished is redone.
 ## Recommended workflow
 
 1. `--list` to pick tools, versions and models for your clade, and the GAQET profile.
-2. `--check_registry` once on a new machine or after editing the registry.
+2. On a new machine: `scripts/pnakogenes_install.sh` for the tools you need, then fill in
+   `gaqet_databases.yaml`. `--check_registry` after editing a registry.
 3. `--dry_run` with the full command: checks every input, GAQET setting and the
    disk space, and prints what would run.
 4. Run inside `screen` on one free GPU (Salvia: 3 × T4, check `nvidia-smi`).

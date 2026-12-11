@@ -1,5 +1,31 @@
 # Changelog
 
+## [v0.3.0] — 2026-12-11
+
+### Added
+- `scripts/pnakogenes_install.sh`: per-user, pinned installs of Helixer 0.3.8, Tiberius
+  2.0.9, ANNEVO 2.3.3, GAQET 1.17.6 and AGAT 1.7.0 under `$PNAKOGENES_HOME` (default
+  `~/pnakogenes_tools`), conda envs included (`envs/pnakogenes_<tool>_v<version>`).
+  Recipes in `install/recipes.sh`; images from Docker Hub; Tiberius weights
+  pre-downloaded; skips working installs, redoes interrupted ones, `--force`, `--check`,
+  `--dry_run`, `--register_envs`, `install_manifest.json`.
+- `registry/default.yaml` for that layout; it is now the default registry.
+- Smoke tests (`check:` in the registry), run by the installer, `--check_tools`,
+  `--check_registry` and before every run, so a broken environment stops a run before
+  any GPU work.
+- `$PNAKOGENES_HOME/gaqet_databases.yaml`: GAQET database paths filled in by the user
+  (OMArk Jul2024 LUCA.h5, DIAMOND databases, InterProScan); precedence profile < this
+  file < `--gaqet_config` < flags.
+- Install records (`install_manifest.json`) in each annotation's run summary (`install`).
+
+### Changed
+- Containers get `--bind` for the genome, references, output, databases and
+  `$PNAKOGENES_HOME` at run time, so they work on machines without `/data`.
+- A registry `conda_env` with a `/` is run with `conda run -p`.
+- The default registry is `registry/default.yaml` (was `salvia.yaml`; use
+  `--registry registry/salvia.yaml` for the shared Salvia install).
+- `--dry_run` creates the output folders (container binds need existing paths).
+
 ## [v0.2.1] — 2026-12-11
 
 ### Fixed

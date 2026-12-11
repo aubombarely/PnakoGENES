@@ -6,5 +6,6 @@ dependencies:
   - python>=3.10
   - pyyaml=6.0.3
   - codecarbon=3.3.2      # optional; enables carbon footprint tracking
-# The predictors themselves are NOT installed here: they run from the images and
-# environments listed in the registry (see registry/salvia.yaml).
+# The predictors, AGAT and GAQET are NOT installed here: scripts/pnakogenes_install.sh
+# installs pinned builds under $PNAKOGENES_HOME (see registry/default.yaml); on Salvia
+# the shared install is described by registry/salvia.yaml.

@@ -1,8 +1,14 @@
 # Registry format
 
 A registry is a YAML file listing the installed predictors. PnakoGENES reads
-`registry/salvia.yaml` by default; point `--registry` or `$PNAKOGENES_REGISTRY`
+`registry/default.yaml` by default: it describes the per-user install made by
+`scripts/pnakogenes_install.sh`, with every path under `$PNAKOGENES_HOME`
+(default `~/pnakogenes_tools` when the variable is unset). `registry/salvia.yaml`
+describes the shared Salvia install. Point `--registry` or `$PNAKOGENES_REGISTRY`
 at another file for another machine.
+
+When you add a version to `default.yaml`, add its recipe to `install/recipes.sh`
+too; a test checks that both list the same versions.
 
 ```yaml
 registry_version: 1
@@ -11,8 +17,13 @@ tools:
     "<version>":               # quoted, used with --tool_version
       runtime: container       # container | conda | local
       image: /path/tool.sif    # container only
-      container_args: [exec, --nv, --bind, /data]
-      conda_env: ENVNAME       # conda only (run with `conda run -n`)
+      container_args: [exec, --nv]   # PnakoGENES adds --bind for the genome, output,
+                               # references, databases and $PNAKOGENES_HOME
+      conda_env: ENVNAME       # conda only: a name (conda run -n) or a path with
+                               # a '/' (conda run -p), e.g. $PNAKOGENES_HOME/envs/x
+      check: [prog, --help]    # smoke test (optional); {tool_dir} is filled in. Run by
+                               # the installer, --check_tools, --check_registry and
+                               # before every run (exit 2 if it fails)
       tool_dir: ~/00_software/TOOL   # optional, available as {tool_dir}
       command: [prog, --in, "{genome}", --out, "{output}", --model, "{model_path}"]
       output_format: gff3      # extension of the output file

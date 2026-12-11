@@ -29,3 +29,12 @@ With `--run fakepred:1.0:demo --run fakepred_raw:1.0:demo --gaqet_profile testpr
   `fakepred.1.0.demo` and `fakepred_raw.1.0.demo`, plus micro-exon columns
 - `results/test_pnakogenes.GAQET_plot.pdf` — contains `rows=2`
 - rerunning the same command skips every step (statuses `skipped`)
+
+## Installer tests (v0.3.0)
+
+`test_installer.py` runs `scripts/pnakogenes_install.sh` with the stand-ins in
+`test/stubs/` first on `PATH`: `conda`, `apptainer`, `git`, `curl` and `nvidia-smi`.
+They log their calls to `$STUB_CALLS`, create the folders and files a real install
+would make, and exit with `$STUB_SMOKE_RC` for smoke tests. Nothing is downloaded or
+installed. `fake.sif` is the image of the `fakecont` container tool; `fake_check.py`
+is the smoke check of the fake tools (`FAKECHECK_FAIL=1` makes it fail).
