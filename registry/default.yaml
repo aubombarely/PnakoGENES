@@ -52,7 +52,7 @@ tools:
   helixer:
     "0.3.8": &helixer
       runtime: container
-      image: $PNAKOGENES_HOME/images/helixer_v0.3.8.sif
+      image: $PNAKOGENES_HOME/images/helixer_v0.3.8.sif   # docker://gglyptodon/helixer-docker:helixer_v0.3.8_cuda_12.2.2-cudnn8
       container_args: [exec, --nv]          # binds are added at run time
       check: [Helixer.py, --help]
       command: [Helixer.py, --fasta-path, "{genome}", --species, "{species}",
@@ -84,44 +84,53 @@ tools:
   # https://github.com/Gaius-Augustus/Tiberius — model_cfg names as in v2.0.9
   # model_cfg/README.md. The image is called directly with --nv: Tiberius's own
   # --singularity launcher fails on Salvia (setuid Apptainer rejects --nvccli).
-  # Weights are downloaded on first use of each model (needs internet).
+  # Weights are pre-downloaded by the installer (weights_url of each v2.0.9 model_cfg,
+  # extracted to models/tiberius/2.0.9/<archive stem>) and passed with --model.
   # Output format is taken from the --out extension (.gff3).
   tiberius:
     "2.0.9":
       runtime: container
-      image: $PNAKOGENES_HOME/images/tiberius_v2.0.9.sif
+      image: $PNAKOGENES_HOME/images/tiberius_v2.0.9.sif  # docker://gaiusaugustus/tiberius:2.0.9
       container_args: [run, --nv, --cleanenv]   # binds are added at run time
       check: [/usr/bin/python3, /opt/Tiberius/tiberius.py, --help]
       command: [/usr/bin/python3, /opt/Tiberius/tiberius.py, --genome, "{genome}",
-                --model_cfg, "{model_cfg}", --out, "{output}"]
+                --model_cfg, "{model_cfg}", --model, "{weights}", --out, "{output}"]
       output_format: gff3
       disk_factor: 1.0          # VERIFY after a real run
       citation: "Gabriel, L., Becker, F., Hoff, K.J. and Stanke, M., 2024. Tiberius: end-to-end deep learning with an HMM for gene prediction. Bioinformatics, 40(12), btae685. https://doi.org/10.1093/bioinformatics/btae685"
       models:
         vertebrates:
           description: "Vertebrata, incl. birds/fish/reptiles; preferred over mammalia for non-mammals"
+          files: {weights: $PNAKOGENES_HOME/models/tiberius/2.0.9/vertebrates_weights}
           params: {model_cfg: vertebrates}
         mammalia_nosoftmasking_v2:
           description: "Mammalia, unmasked genome"
+          files: {weights: $PNAKOGENES_HOME/models/tiberius/2.0.9/tiberius_nosm_weights_v2}
           params: {model_cfg: mammalia_nosofttmasking_v2}   # upstream file name has 'softt'
         mammalia_softmasking_v2:
           description: "Mammalia, soft-masked genome required"
+          files: {weights: $PNAKOGENES_HOME/models/tiberius/2.0.9/tiberius_weights_v2}
           params: {model_cfg: mammalia_softmasking_v2}
           softmasking: true
         angiosperms:
           description: "Mesangiospermae"
+          files: {weights: $PNAKOGENES_HOME/models/tiberius/2.0.9/angiosperms}
           params: {model_cfg: angiosperms}
         chlorophyta:
           description: "Chlorophyta"
+          files: {weights: $PNAKOGENES_HOME/models/tiberius/2.0.9/chlorophyta}
           params: {model_cfg: chlorophyta}
         diatoms:
           description: "Bacillariophyta"
+          files: {weights: $PNAKOGENES_HOME/models/tiberius/2.0.9/diatoms_unmasked}
           params: {model_cfg: diatoms}
         fungi:
           description: "Fungi"
+          files: {weights: $PNAKOGENES_HOME/models/tiberius/2.0.9/fungi}
           params: {model_cfg: fungi}
         insecta:
           description: "Insecta"
+          files: {weights: $PNAKOGENES_HOME/models/tiberius/2.0.9/insecta_unmasked_v2}
           params: {model_cfg: insecta}
 
   # ── ANNEVO ─────────────────────────────────────────────────────────────────

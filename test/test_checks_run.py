@@ -49,6 +49,14 @@ class TestChecks(unittest.TestCase):
         self.assertEqual(res.returncode, 2)
         self.assertIn("fakepred:1.0", res.stdout + res.stderr)
 
+    def test_check_tools_reports_missing_paths(self) -> None:
+        home = tempfile.mkdtemp()
+        res = cli("--registry", str(ROOT / "registry" / "default.yaml"), "--check_tools",
+                  "helixer:0.3.8", env={"PNAKOGENES_HOME": home})
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("helixer 0.3.8: FAILED", res.stdout)
+        self.assertIn("not found", res.stdout)
+
     def test_not_installed_hint(self) -> None:
         home = tempfile.mkdtemp()
         out = Path(tempfile.mkdtemp()) / "out"

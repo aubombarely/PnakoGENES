@@ -168,6 +168,13 @@ def report_checks(targets: list[preflight.CheckTarget], container_exe: str) -> i
     """Run checks without stopping at the first failure; print results; 0 or 2."""
     status = 0
     for label, spec in targets:
+        missing = registry.missing_runtime_paths(spec) if isinstance(spec, ToolSpec) else []
+        if missing:
+            print(f"{label}: FAILED")
+            for p in missing:
+                print(f"    | not found: {p}")
+            status = 2
+            continue
         if not spec.check:
             print(f"{label}: no check")
             continue

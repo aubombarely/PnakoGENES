@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""Stub curl: -o OUT URL writes a .tar.gz holding one folder named like the archive."""
+import io
+import os
+import sys
+import tarfile
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _stub_common import log_call  # noqa: E402
+
+log_call("curl")
+args = sys.argv[1:]
+out = Path(args[args.index("-o") + 1])
+stem = args[-1].rsplit("/", 1)[-1].split(".")[0]
+with tarfile.open(out, "w:gz") as tar:
+    data = b"weights"
+    info = tarfile.TarInfo(f"{stem}/model.weights.h5")
+    info.size = len(data)
+    tar.addfile(info, io.BytesIO(data))

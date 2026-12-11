@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Stub conda: --version, create -p, run -p/-n, config."""
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _stub_common import log_call, smoke_rc  # noqa: E402
+
+log_call("conda")
+args = sys.argv[1:]
+if args[:1] == ["--version"]:
+    print("conda 24.1.2")
+elif args[:1] == ["create"]:
+    prefix = Path(args[args.index("-p") + 1])
+    (prefix / "conda-meta").mkdir(parents=True, exist_ok=True)
+    (prefix / "bin").mkdir(exist_ok=True)
+elif args[:1] == ["run"]:
+    if "-p" in args and not Path(args[args.index("-p") + 1]).is_dir():
+        print("EnvironmentLocationNotFound", file=sys.stderr)
+        sys.exit(1)
+    sys.exit(smoke_rc())

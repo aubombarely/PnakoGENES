@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""Stub apptainer: --version, pull OUT URI, exec/run IMAGE CMD (incl. fetch_helixer_models.py)."""
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _stub_common import log_call, smoke_rc  # noqa: E402
+
+HELIXER = {"vertebrate": "vertebrate_v0.3_m_0080.h5", "invertebrate": "invertebrate_v0.3_m_0100.h5",
+           "land_plant": "land_plant_v0.3_a_0080.h5", "fungi": "fungi_v0.3_a_0100.h5"}
+log_call("apptainer")
+args = sys.argv[1:]
+if args[:1] == ["--version"]:
+    print("apptainer version 1.3.4")
+elif args[:1] == ["pull"]:
+    Path(args[-2]).write_text("image " + args[-1])
+elif args[:1] in (["exec"], ["run"]):
+    image = next(a for a in args if a.endswith(".sif") or ".sif" in a)
+    if not Path(image).exists():
+        sys.exit(1)
+    if any("fetch_helixer_models.py" in a for a in args):
+        path = Path(args[args.index("--custom-path") + 1])
+        lineage = args[args.index("-l") + 1]
+        (path / lineage).mkdir(parents=True, exist_ok=True)
+        (path / lineage / HELIXER[lineage]).write_text("model")
+        sys.exit(0)
+    sys.exit(smoke_rc())

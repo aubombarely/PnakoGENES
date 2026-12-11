@@ -1,0 +1,3 @@
+#!/usr/bin/env python3
+"""Stub nvidia-smi: prints a driver version."""
+print("535.104.05")

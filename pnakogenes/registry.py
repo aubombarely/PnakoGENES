@@ -222,6 +222,12 @@ def missing_paths(spec: ToolSpec) -> list[str]:
     return [p for p in paths if not Path(p).exists()]
 
 
+def missing_runtime_paths(spec: ToolSpec) -> list[str]:
+    """Image and tool_dir that do not exist (model files are checked per run: a user may
+    install only some lineages)."""
+    return [p for p in (spec.image, spec.tool_dir) if p and not Path(p).exists()]
+
+
 def missing_paths_for(spec: ToolSpec, model: ModelSpec) -> list[str]:
     """Like missing_paths, but only for the files the chosen model needs."""
     paths = [p for p in (spec.image, spec.tool_dir) if p] + list(model.files.values())
