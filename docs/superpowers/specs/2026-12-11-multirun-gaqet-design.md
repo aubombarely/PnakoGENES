@@ -136,6 +136,39 @@ blocked on it. Profiles hold clade settings only; `ID, Assembly, Annotation, Bas
 are always set by PnakoGENES per prediction. `OMARK_taxid` normally comes
 from `--taxid` (species-level) but a profile may hold a clade default.
 
+### Post-processing of raw output (asked by the user)
+
+ANNEVO's native GFF3 uses Sequence Ontology terms that some downstream tools
+don't recognise; the user normally fixes it with
+`agat_convert_sp_gxf2gxf.pl -g <raw> -o <checked>`. This becomes a per-tool
+registry key, so it can be switched on for any tool, not hard-coded for ANNEVO:
+
+```yaml
+postprocess:                     # top level: named steps, defined once
+  agat_gxf2gxf:
+    runtime: conda
+    conda_env: GAQET             # VERIFY: AGAT ships in the GAQET env on Salvia
+    command: [agat_convert_sp_gxf2gxf.pl, -g, "{raw}", -o, "{output}"]
+    citation: "<AGAT, verified on Crossref/Zenodo before release>"
+tools:
+  annevo:
+    "2.3.3":
+      postprocess: [agat_gxf2gxf]   # on for ANNEVO only in v0.2.0 [user]
+```
+
+- The predictor writes to `workdir/predictions/<label>.raw.gff3`; the steps
+  run in order and the last one writes the final
+  `<genome>.<tool>.<version>.<model>.gff3` (through `.partial`, as below).
+  A tool with no `postprocess` writes the final name directly, as in v0.1.0.
+- The raw file is kept in `workdir/` and has its own checkpoint, so if AGAT
+  fails, the rerun repeats only AGAT, not the GPU prediction.
+- AGAT runs with `cwd` in the run's workdir (it writes its own log file
+  there); its log is copied to `logs/`.
+- Provenance records each step's command, the AGAT version and the raw
+  file's sha256; feature counts are reported for both raw and final, so a
+  conversion that drops genes shows up.
+- `--no_postprocess` writes the raw output as the final file (for debugging).
+
 ### Flow
 
 1. Parse `--run`s → resolve all against the registry; resolve GAQET settings
