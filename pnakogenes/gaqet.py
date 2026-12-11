@@ -153,16 +153,18 @@ def find_stats(basedir: Path, short: str) -> Path | None:
     return found[0] if len(found) == 1 else None
 
 
-def command(qc: QcSpec, config: Path, short: str, container_exe: str) -> list[str]:
+def command(qc: QcSpec, config: Path, short: str, container_exe: str,
+            binds: list[str] | tuple[str, ...] = ()) -> list[str]:
     """The GAQET command for one annotation."""
     inner = runner.fill_template(qc.command, {"config": str(config), "label": short})
-    return runner.wrap_runtime(qc, inner, container_exe)
+    return runner.wrap_runtime(qc, inner, container_exe, binds)
 
 
-def plot_command(qc: QcSpec, table: Path, figure: Path, container_exe: str) -> list[str]:
+def plot_command(qc: QcSpec, table: Path, figure: Path, container_exe: str,
+                 binds: list[str] | tuple[str, ...] = ()) -> list[str]:
     """The GAQET_PLOT command for the comparison table."""
     inner = runner.fill_template(qc.plot_command, {"table": str(table), "figure": str(figure)})
-    return runner.wrap_runtime(qc, inner, container_exe)
+    return runner.wrap_runtime(qc, inner, container_exe, binds)
 
 
 # ── Merge ────────────────────────────────────────────────────────────────────

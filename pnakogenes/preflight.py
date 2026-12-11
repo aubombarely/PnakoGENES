@@ -100,3 +100,16 @@ def check_disk(items: list[Item], args: argparse.Namespace, genome: Path, output
     elif verdict == "warn":
         logger.log("  WARNING: free space is within 20% of the estimate")
     return {"needed_bytes": needed, "free_bytes": free, "verdict": verdict}
+
+
+def container_binds(dirs: list[Path]) -> list[str]:
+    """Existing dirs to mount into containers: resolved, deduplicated, nested ones dropped.
+
+    Apptainer refuses to bind a path that does not exist, so missing dirs are left out.
+    """
+    found = sorted({d.resolve() for d in dirs if d.exists()})
+    kept: list[Path] = []
+    for d in found:
+        if not any(d == k or k in d.parents for k in kept):
+            kept.append(d)
+    return [str(d) for d in kept]

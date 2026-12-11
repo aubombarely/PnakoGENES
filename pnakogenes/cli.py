@@ -164,11 +164,23 @@ def prepare(args: argparse.Namespace, reg: dict[str, dict[str, ToolSpec]],
     preflight.check_softmasking(items, info, args.skip_softmask_check)
     preflight.check_references(items, info, args.min_seqid_overlap)
     grun = gaqet.from_args(args, extras, logger)
+    ctx.binds = run_binds(items, genome, base, grun)
     if any(i.kind == "prediction" for i in items):
         preflight.check_gpu(gpu, args.allow_busy_gpu, logger)
     disk = preflight.check_disk(items, args, genome, base, gaqet_factors(items, ctx, grun),
                                 logger)
     return ctx, items, disk, grun
+
+
+def run_binds(items: list[plan.Item], genome: Path, output: Path,
+              grun: gaqet.GaqetRun | None) -> list[str]:
+    """Dirs to mount into containers; the output tree is created first so it can be bound."""
+    utils.setup_output_dirs(output)
+    dirs = [genome.parent, output, registry.pnakogenes_home()]
+    dirs += [i.raw.parent for i in items if i.kind == "reference"]
+    if grun is not None:
+        dirs += [Path(p).parent for p in gaqet.db_paths(grun.settings)]
+    return preflight.container_binds(dirs)
 
 
 def gaqet_factors(items: list[plan.Item], ctx: pipeline.Context,

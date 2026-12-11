@@ -48,3 +48,15 @@ tools:
     "1.0":
       <<: *fakepred
       postprocess: []
+  fakecont:
+    "1.0":
+      runtime: container
+      image: $PNAKOGENES_TEST/fake.sif
+      container_args: [exec, --nv]
+      command: [fakepred, --genome, "{genome}", --out, "{output}"]
+      output_format: gff3
+      postprocess: []
+      citation: "test only"
+      models:
+        demo:
+          description: "container demo"

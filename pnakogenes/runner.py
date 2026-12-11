@@ -55,10 +55,15 @@ def conda_prefix_args(env: str) -> list[str]:
     return ["-p", env] if "/" in env else ["-n", env]
 
 
-def wrap_runtime(spec: ToolSpec | StepSpec | QcSpec, command: list[str], container_exe: str) -> list[str]:
-    """Prefix the command for its runtime (container image, conda env or none)."""
+def wrap_runtime(spec: ToolSpec | StepSpec | QcSpec, command: list[str], container_exe: str,
+                 binds: list[str] | tuple[str, ...] = ()) -> list[str]:
+    """Prefix the command for its runtime (container image, conda env or none).
+
+    binds: host dirs mounted into containers (added after the registry's own args).
+    """
     if spec.runtime == "container":
-        return [container_exe, *spec.container_args, str(spec.image), *command]
+        extra = ["--bind", ",".join(binds)] if binds else []
+        return [container_exe, *spec.container_args, *extra, str(spec.image), *command]
     if spec.runtime == "conda":
         return ["conda", "run", "--no-capture-output", *conda_prefix_args(str(spec.conda_env)),
                 *command]

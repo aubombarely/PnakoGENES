@@ -12,10 +12,11 @@ from .registry import StepSpec
 
 
 def _step_command(step: StepSpec, src: Path, dst: Path, threads: int,
-                  container_exe: str) -> list[str]:
+                  container_exe: str, binds: list[str] | tuple[str, ...] = ()) -> list[str]:
     """Fill a step's template and wrap it for its runtime."""
     values = {"raw": str(src), "output": str(dst), "threads": str(threads)}
-    return runner.wrap_runtime(step, runner.fill_template(step.command, values), container_exe)
+    return runner.wrap_runtime(step, runner.fill_template(step.command, values), container_exe,
+                               binds)
 
 
 def _collect_tool_logs(cwd: Path, logs: Path, prefix: str) -> None:
@@ -26,7 +27,8 @@ def _collect_tool_logs(cwd: Path, logs: Path, prefix: str) -> None:
 
 
 def run_steps(item: Item, workdir: Path, logs: Path, container_exe: str,
-              logger: Logger, threads: int = 1) -> dict:
+              logger: Logger, threads: int = 1,
+              binds: list[str] | tuple[str, ...] = ()) -> dict:
     """Run item.steps from item.raw to item.final through a .partial file.
 
     With no steps the raw file is copied. Returns the status record.
@@ -40,7 +42,7 @@ def run_steps(item: Item, workdir: Path, logs: Path, container_exe: str,
     src = item.raw
     for i, step in enumerate(item.steps, 1):
         dst = target if i == len(item.steps) else cwd / f"step{i}.{step.name}.gff3"
-        cmd = _step_command(step, src, dst, threads, container_exe)
+        cmd = _step_command(step, src, dst, threads, container_exe, binds)
         logger.log(f"  [{item.short}] {step.name}: {' '.join(cmd)}")
         rc = runner.run_logged(cmd, logs / f"{item.label}.{step.name}.log", cwd, None)
         _collect_tool_logs(cwd, logs, f"{item.label}.{step.name}")

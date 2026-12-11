@@ -29,6 +29,7 @@ class Context:
     extras: Extras
     logger: Logger
     cache: dict = field(default_factory=dict)    # e.g. the genome checksum, computed once
+    binds: list[str] = field(default_factory=list)   # host dirs mounted into containers
 
 
 # ── Commands ─────────────────────────────────────────────────────────────────
@@ -41,7 +42,7 @@ def predictor_command(item: Item, ctx: Context, output: Path) -> list[str]:
         inner = runner.fill_template(item.spec.command + item.model.extra_args, values)
     except KeyError as exc:
         raise utils.ValidationError(exc.args[0]) from exc
-    return runner.wrap_runtime(item.spec, inner, ctx.args.container_exe)
+    return runner.wrap_runtime(item.spec, inner, ctx.args.container_exe, ctx.binds)
 
 
 # ── Per-item state on disk ───────────────────────────────────────────────────
@@ -169,7 +170,7 @@ def postprocess_item(item: Item, ctx: Context, had_final: bool) -> dict:
     if gaqet_dir(item, ctx).is_dir():          # its assessment is now stale, even after a crash
         (gaqet_dir(item, ctx) / STALE).touch()
     post = postprocess.run_steps(item, ctx.workdir, ctx.logs, ctx.args.container_exe,
-                                 ctx.logger, threads=ctx.args.threads)
+                                 ctx.logger, threads=ctx.args.threads, binds=ctx.binds)
     ok = post["status"] == "ran"
     status = ("redone" if had_final else "ran") if ok else "failed"
     return {"postprocess_status": status, "postprocess": post, "annotation_changed": ok}
@@ -329,7 +330,7 @@ def assess_item(item: Item, rec: dict, ctx: Context, grun: gaqet.GaqetRun,
     copy.unlink(missing_ok=True)
     config = gaqet.write_config(item.short, grun.settings, ctx.genome, item.final, basedir,
                                 ctx.args.gaqet_threads)
-    cmd = gaqet.command(grun.qc, config, item.short, ctx.args.container_exe)
+    cmd = gaqet.command(grun.qc, config, item.short, ctx.args.container_exe, ctx.binds)
     log = ctx.logs / f"{item.label}.GAQET.log"
     ctx.logger.log(f"  [{item.short}] {' '.join(cmd)}")
     t0 = time.monotonic()
@@ -376,7 +377,7 @@ def merge_and_plot(records: list[dict], ctx: Context, grun: gaqet.GaqetRun,
     plots, status = [], "ok"
     for fmt in formats:
         figure = ctx.results / f"{stem}.GAQET_plot.{fmt}"
-        cmd = gaqet.plot_command(grun.qc, plot_input, figure, ctx.args.container_exe)
+        cmd = gaqet.plot_command(grun.qc, plot_input, figure, ctx.args.container_exe, ctx.binds)
         plot_log = ctx.logs / f"{stem}.GAQET_PLOT.{fmt}.log"
         rc = runner.run_logged(cmd, plot_log, plot_input.parent, None)
         if rc != 0 or not figure.exists():
