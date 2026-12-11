@@ -87,3 +87,72 @@ def gff_summary(path: Path) -> dict[str, object]:
 def foreign_seqids(gff_seqids: set[str], genome_seqids: frozenset[str]) -> list[str]:
     """SeqIDs in the prediction that are absent from the genome (should be none)."""
     return sorted(gff_seqids - genome_seqids)
+
+
+# ── Annotation quality: micro-exons ──────────────────────────────────────────
+@dataclass(frozen=True)
+class MicroexonStats:
+    """Transcripts with at least one short internal exon (ANNEVO artifact check)."""
+    n_transcripts: int
+    n_microexon_transcripts: int
+    feature_used: str             # "exon", "CDS" (no exon features) or "none"
+
+    @property
+    def pct(self) -> float:
+        """Percentage of transcripts with a micro-exon (0.0 when there are none)."""
+        if not self.n_transcripts:
+            return 0.0
+        return 100 * self.n_microexon_transcripts / self.n_transcripts
+
+
+def _segments_by_parent(path: Path) -> dict[str, dict[str, list[tuple[int, int]]]]:
+    """{feature type: {parent ID: [(start, end), ...]}} for exon and CDS lines."""
+    found: dict[str, dict[str, list[tuple[int, int]]]] = {"exon": {}, "CDS": {}}
+    with open(path) as fh:
+        for line in fh:
+            cols = line.rstrip("\n").split("\t")
+            if len(cols) < 9 or cols[2] not in found:
+                continue
+            attrs = dict(a.split("=", 1) for a in cols[8].split(";") if "=" in a)
+            for parent in attrs.get("Parent", "").split(","):
+                if parent:
+                    found[cols[2]].setdefault(parent, []).append((int(cols[3]), int(cols[4])))
+    return found
+
+
+def microexon_stats(path: Path, max_len: int = 6) -> MicroexonStats:
+    """Count transcripts with an internal exon of ≤ max_len nt (first/last excluded).
+
+    Exons are used when present; otherwise CDS segments.
+    """
+    found = _segments_by_parent(path)
+    used = "exon" if found["exon"] else ("CDS" if found["CDS"] else "none")
+    transcripts = found.get(used, {})
+    micro = 0
+    for segments in transcripts.values():
+        internal = sorted(segments)[1:-1]
+        if any(end - start + 1 <= max_len for start, end in internal):
+            micro += 1
+    return MicroexonStats(len(transcripts), micro, used)
+
+
+def seqid_overlap(gff_seqids: set[str], genome_seqids: frozenset[str]) -> float:
+    """Fraction of the annotation's seqIDs that exist in the genome."""
+    if not gff_seqids:
+        return 0.0
+    return len(gff_seqids & genome_seqids) / len(gff_seqids)
+
+
+# ── Disk space ───────────────────────────────────────────────────────────────
+def estimate_disk_bytes(genome_bytes: int, factors: list[float]) -> int:
+    """Space needed: genome size × the sum of per-item factors."""
+    return int(genome_bytes * sum(factors))
+
+
+def disk_verdict(needed: int, free: int, margin: float = 0.2) -> str:
+    """'stop' if free < needed, 'warn' if within margin of it, else 'ok'."""
+    if free < needed:
+        return "stop"
+    if free < needed * (1 + margin):
+        return "warn"
+    return "ok"
