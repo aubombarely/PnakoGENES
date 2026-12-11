@@ -10,10 +10,10 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from . import VERSION, checks, gaqet, postprocess, preflight, runner, utils
+from . import VERSION, checks, gaqet, manifest, postprocess, preflight, runner, utils
 from .log import Logger
 from .plan import Item
-from .registry import Extras
+from .registry import Extras, pnakogenes_home
 
 
 @dataclass
@@ -203,7 +203,8 @@ def provenance(item: Item, ctx: Context) -> dict:
         "model_files": {k: {"path": v, "md5": utils.file_digest(Path(v), "md5")}
                         for k, v in model.files.items()},
         "gpu": ctx.gpu, "gpu_description": utils.gpu_description(ctx.gpu),
-        "threads": ctx.args.threads, "citation": spec.citation}
+        "threads": ctx.args.threads, "citation": spec.citation,
+        "install": manifest.entry(pnakogenes_home(), spec.tool, spec.version)}
 
 
 def annotation_stats(item: Item, ctx: Context) -> dict:
