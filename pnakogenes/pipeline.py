@@ -200,7 +200,7 @@ def provenance(item: Item, ctx: Context) -> dict:
         "conda_env": spec.conda_env, "tool_dir": spec.tool_dir,
         "model": model.name, "model_description": model.description,
         "model_params": model.params,
-        "model_files": {k: {"path": v, "md5": utils.file_digest(Path(v), "md5")}
+        "model_files": {k: {"path": v, "md5": utils.path_digest(Path(v), "md5")}
                         for k, v in model.files.items()},
         "gpu": ctx.gpu, "gpu_description": utils.gpu_description(ctx.gpu),
         "threads": ctx.args.threads, "citation": spec.citation,

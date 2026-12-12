@@ -11,8 +11,8 @@ authors:
     given-names: Aureliano
     email: aubombarely@gmail.com
     orcid: "https://orcid.org/0000-0001-6257-8914"
-version: "v0.4.1"
-date-released: "2026-12-11"
+version: "v0.4.2"
+date-released: "2026-12-12"
 license: MIT
 repository-code: "https://github.com/aubombarely/PnakoGENES"
 keywords:

@@ -79,6 +79,17 @@ def file_digest(path: Path, algorithm: str = "sha256") -> str:
     return h.hexdigest()
 
 
+def path_digest(path: Path, algorithm: str = "sha256") -> str:
+    """Digest of a file, or of a folder: every file's relative path and content, sorted."""
+    if not path.is_dir():
+        return file_digest(path, algorithm)
+    h = hashlib.new(algorithm)
+    for f in sorted(p for p in path.rglob("*") if p.is_file()):
+        h.update(f.relative_to(path).as_posix().encode() + b"\0")
+        h.update(file_digest(f, algorithm).encode())
+    return h.hexdigest()
+
+
 def gpu_description(index: int | None) -> str:
     """Name, driver and memory of the GPU used, for the provenance record."""
     smi = shutil.which("nvidia-smi")

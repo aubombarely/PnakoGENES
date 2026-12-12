@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.4.2] — 2026-12-12
+
+### Fixed
+- A run crashed after Tiberius finished: the provenance record took the md5 of each
+  model file, and Tiberius weights are a folder. Folders now get a digest of every
+  file's relative path and content (`utils.path_digest`).
+- Helixer `vertebrate`/`invertebrate` ran out of GPU memory on a 16 GB T4 (Salvia, Bubo
+  bubo). Helixer now gets `--batch-size` from the registry: 8 for those 213,840-bp
+  models, 32 (Helixer's default) otherwise.
+
 ## [v0.4.1] — 2026-12-11
 
 ### Fixed

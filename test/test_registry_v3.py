@@ -91,5 +91,34 @@ class TestDefaultYaml(unittest.TestCase):
             self.assertFalse({"OMARK_db", "PROTHOMOLOGY_tags"} & set(prof))
 
 
+    def test_helixer_batch_size_fits_a_16gb_gpu(self) -> None:
+        """Vertebrate/invertebrate subsequences are 2× land_plant's: batch 8 (T4 OOM at 32)."""
+        for path in (DEFAULT, ROOT / "registry" / "salvia.yaml"):
+            spec = registry.load_registry(path)["helixer"]["0.3.8"]
+            for model, batch in (("vertebrate", "8"), ("invertebrate", "8"),
+                                 ("land_plant", "32"), ("fungi", "32")):
+                values = runner.substitutions(spec, spec.models[model], Path("/g.fa"),
+                                              Path("/o.gff3"), "sp", 4)
+                cmd = runner.fill_template(spec.command, values)
+                self.assertEqual(cmd[cmd.index("--batch-size") + 1], batch, (path.name, model))
+
+
+class TestDigest(unittest.TestCase):
+    """Model 'files' can be folders (Tiberius weights)."""
+
+    def test_folder_digest_is_stable_and_content_based(self) -> None:
+        from pnakogenes import utils
+        d = Path(tempfile.mkdtemp())
+        (d / "variables").mkdir()
+        (d / "variables" / "v.data").write_bytes(b"abc")
+        (d / "saved_model.pb").write_bytes(b"xyz")
+        first = utils.path_digest(d, "md5")
+        self.assertEqual(first, utils.path_digest(d, "md5"))
+        (d / "saved_model.pb").write_bytes(b"xyZ")
+        self.assertNotEqual(first, utils.path_digest(d, "md5"))
+        f = d / "saved_model.pb"
+        self.assertEqual(utils.path_digest(f, "md5"), utils.file_digest(f, "md5"))
+
+
 if __name__ == "__main__":
     unittest.main()
