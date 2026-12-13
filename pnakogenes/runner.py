@@ -32,13 +32,18 @@ def output_name(genome: Path, spec: ToolSpec, model: ModelSpec) -> str:
 
 # ── Command ──────────────────────────────────────────────────────────────────
 def substitutions(spec: ToolSpec, model: ModelSpec, genome: Path, output: Path,
-                  species: str, threads: int) -> dict[str, str]:
-    """Values for template placeholders; later sources override earlier ones."""
+                  species: str, threads: int, tmpdir: Path | None = None) -> dict[str, str]:
+    """Values for template placeholders; later sources override earlier ones.
+
+    {tmpdir} is a per-annotation scratch folder under the run's workdir/, for tools
+    that would otherwise fill the system /tmp (Helixer's --temporary-dir).
+    """
     values = dict(spec.defaults)
     values.update(model.params)
     values.update(model.files)
     values.update({"genome": str(genome), "output": str(output), "species": species,
-                   "threads": str(threads), "tool_dir": spec.tool_dir or ""})
+                   "threads": str(threads), "tool_dir": spec.tool_dir or "",
+                   "tmpdir": str(tmpdir) if tmpdir else ""})
     return values
 
 

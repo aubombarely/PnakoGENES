@@ -39,7 +39,8 @@ tools:
 ```
 
 **Placeholders** in `command`: `{genome}`, `{output}`, `{species}`, `{threads}`,
-`{tool_dir}`, plus every key in `defaults`, `params` and `files`. An undefined
+`{tool_dir}`, `{tmpdir}` (a scratch folder `workdir/tmp/<label>`, created before the
+tool starts and deleted when it ends — use it for tools that would fill `/tmp`), plus every key in `defaults`, `params` and `files`. An undefined
 placeholder stops the run with an error naming it. `~` and `$VARS` are expanded
 in paths and in the command.
 

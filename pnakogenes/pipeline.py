@@ -33,11 +33,16 @@ class Context:
 
 
 # ── Commands ─────────────────────────────────────────────────────────────────
+def tool_tmpdir(item: Item, ctx: Context) -> Path:
+    """Scratch folder for the predictor ({tmpdir}): workdir/tmp/<label>."""
+    return ctx.workdir / "tmp" / item.label
+
+
 def predictor_command(item: Item, ctx: Context, output: Path) -> list[str]:
     """Fill the predictor's registry template and wrap it for its runtime."""
     species = ctx.args.species or runner.genome_stem(ctx.genome)
     values = runner.substitutions(item.spec, item.model, ctx.genome, output,
-                                  species, ctx.args.threads)
+                                  species, ctx.args.threads, tool_tmpdir(item, ctx))
     try:
         inner = runner.fill_template(item.spec.command + item.model.extra_args, values)
     except KeyError as exc:
@@ -94,7 +99,13 @@ def predict_raw(item: Item, ctx: Context) -> dict:
     tool_log = ctx.logs / f"{item.label}.tool.log"
     ctx.logger.log(f"  [{item.short}] {' '.join(cmd)}")
     started, t0 = datetime.now().isoformat(timespec="seconds"), time.monotonic()
-    rc = runner.run_predictor(cmd, ctx.gpu, tool_log, cwd=ctx.workdir)
+    tmp = tool_tmpdir(item, ctx)
+    shutil.rmtree(tmp, ignore_errors=True)        # leftovers of a crashed run
+    tmp.mkdir(parents=True)
+    try:
+        rc = runner.run_predictor(cmd, ctx.gpu, tool_log, cwd=ctx.workdir)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)    # a tool's scratch can be tens of GB
     record = {"start": started, "end": datetime.now().isoformat(timespec="seconds"),
               "runtime_s": round(time.monotonic() - t0, 1), "exit_code": rc,
               "tool_log": str(tool_log), "command": cmd}

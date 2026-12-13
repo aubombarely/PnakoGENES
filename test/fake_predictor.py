@@ -5,6 +5,7 @@ Used by test/registry_test.yaml so the whole PnakoGENES run can be tested
 without a GPU, containers or model files.
 - --fail exits 3 without output.
 - FAKEPRED_CRASH=1 writes part of the output, then exits 4 (a crash mid-run).
+- --tmpdir DIR must exist (as Helixer's --temporary-dir); a file is written there.
 - $FAKE_CALLS, if set, gets one line 'pred <model>' per call.
 The chr1 transcript has a 5-nt internal exon (a micro-exon).
 """
@@ -33,7 +34,16 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--model", required=True)
     ap.add_argument("--fail", action="store_true")
+    ap.add_argument("--tmpdir", type=Path, help="must exist, like Helixer's --temporary-dir")
     args = ap.parse_args()
+    if args.tmpdir is not None:
+        if not args.tmpdir.is_dir():
+            print(f"temporary dir {args.tmpdir} must exist", file=sys.stderr)
+            sys.exit(5)
+        (args.tmpdir / "tmp_predictions.h5").write_bytes(b"x" * 1000)
+        if os.environ.get("FAKE_CALLS"):
+            with open(os.environ["FAKE_CALLS"], "a") as fh:
+                fh.write(f"tmp {args.tmpdir}\n")
     if os.environ.get("FAKE_CALLS"):
         with open(os.environ["FAKE_CALLS"], "a") as fh:
             fh.write(f"pred {args.model}\n")

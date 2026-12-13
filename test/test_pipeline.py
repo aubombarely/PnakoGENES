@@ -20,6 +20,13 @@ class TestPredictionQueue(unittest.TestCase):
     def setUp(self) -> None:
         self.ws = Workspace()
 
+    def test_tool_tmpdir_created_in_workdir_and_removed(self) -> None:
+        res = self.ws.run("--run", "faketmp:1.0:demo")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        tmp = Path(self.ws.call_lines("tmp")[0].split(" ", 1)[1])
+        self.assertTrue(tmp.is_relative_to(self.ws.out.resolve() / "workdir" / "tmp"), tmp)
+        self.assertFalse(tmp.exists())
+
     def test_two_runs_one_command(self) -> None:
         res = self.ws.run("--run", "fakepred:1.0:demo", "--run", "fakepred_raw:1.0:demo")
         self.assertEqual(res.returncode, 0, res.stderr)

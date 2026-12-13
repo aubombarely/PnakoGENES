@@ -1,5 +1,16 @@
 # Changelog
 
+## [v0.4.3] — 2026-12-13
+
+### Fixed
+- Helixer filled the system `/tmp` with its temporary prediction `.h5` (Bubo bubo,
+  1.3 Gb genome, failed at 60 % after 5 h on Salvia). It now gets `--temporary-dir`
+  pointing to the run's `workdir/tmp/<label>`, on the output disk.
+
+### Added
+- Registry placeholder `{tmpdir}`: a per-annotation scratch folder under `workdir/tmp/`,
+  created before the predictor starts and deleted when it ends.
+
 ## [v0.4.2] — 2026-12-12
 
 ### Fixed

@@ -102,6 +102,15 @@ class TestDefaultYaml(unittest.TestCase):
                 cmd = runner.fill_template(spec.command, values)
                 self.assertEqual(cmd[cmd.index("--batch-size") + 1], batch, (path.name, model))
 
+    def test_helixer_temporary_dir_is_the_runs_tmpdir(self) -> None:
+        """Helixer's temporary .h5 files go to {tmpdir}, not the system /tmp (filled on Salvia)."""
+        for path in (DEFAULT, ROOT / "registry" / "salvia.yaml"):
+            spec = registry.load_registry(path)["helixer"]["0.3.8"]
+            values = runner.substitutions(spec, spec.models["vertebrate"], Path("/g.fa"),
+                                          Path("/o.gff3"), "sp", 4, tmpdir=Path("/w/tmp/x"))
+            cmd = runner.fill_template(spec.command, values)
+            self.assertEqual(cmd[cmd.index("--temporary-dir") + 1], "/w/tmp/x", path.name)
+
 
 class TestDigest(unittest.TestCase):
     """Model 'files' can be folders (Tiberius weights)."""

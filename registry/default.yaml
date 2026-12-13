@@ -58,11 +58,13 @@ tools:
       command: [Helixer.py, --fasta-path, "{genome}", --species, "{species}",
                 --model-filepath, "{model_path}",
                 --subsequence-length, "{subsequence_length}",
-                --batch-size, "{batch_size}",
+                --batch-size, "{batch_size}", --temporary-dir, "{tmpdir}",
                 --gff-output-path, "{output}"]
       # GPU memory ∝ subsequence_length × batch_size: land_plant (106920 × 32) fits a
       # 16 GB T4; vertebrate/invertebrate (213840) ran out of memory at 32 on Salvia
-      # (2026-12-11), so they use 8. Helixer's own default is 32.
+      # (2026-12-11), so they use 8. Helixer's own default is 32. Its temporary .h5 files
+      # (tens of GB for a 1.3 Gb genome) go to {tmpdir} in the run's workdir, not /tmp,
+      # which filled up on Salvia (2026-12-12).
       defaults: {batch_size: 32}
       output_format: gff3
       disk_factor: 3.0          # × genome size in workdir (h5 intermediates) — VERIFY

@@ -52,6 +52,11 @@ tools:
     "1.0":
       <<: *fakepred
       postprocess: []
+  faketmp:
+    "1.0":
+      <<: *fakepred
+      command: [python3, "$PNAKOGENES_TEST/fake_predictor.py", --genome, "{genome}",
+                --model, "{model_name}", --out, "{output}", --tmpdir, "{tmpdir}"]
   fakecont:
     "1.0":
       runtime: container
