@@ -30,7 +30,7 @@ qc:
       runtime: conda
       conda_env: $PNAKOGENES_HOME/envs/pnakogenes_gaqet_v1.17.6
       check: [GAQET, -v]
-      command: [GAQET, --YAML, "{config}", -s, "{label}"]
+      command: [GAQET, --yaml, "{config}", -s, "{label}"]   # --yaml/-i (GAQET 1.17.6 rejects the README's --YAML)
       plot_command: [GAQET_PLOT, -i, "{table}", -o, "{figure}"]
       disk_factor: 2.0          # × genome size per assessment — VERIFY
       citation: "GAQET, https://github.com/victorgcb1987/GAQET2"

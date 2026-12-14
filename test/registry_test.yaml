@@ -13,7 +13,7 @@ qc:
   gaqet:
     "1.0":
       runtime: local
-      command: [python3, "$PNAKOGENES_TEST/fake_gaqet.py", --YAML, "{config}", -s, "{label}"]
+      command: [python3, "$PNAKOGENES_TEST/fake_gaqet.py", --yaml, "{config}", -s, "{label}"]
       plot_command: [python3, "$PNAKOGENES_TEST/fake_gaqet_plot.py", -i, "{table}", -o, "{figure}"]
       disk_factor: 0.0
       citation: "test only"

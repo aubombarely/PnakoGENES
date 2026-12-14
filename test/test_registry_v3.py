@@ -119,6 +119,13 @@ class TestDefaultYaml(unittest.TestCase):
             self.assertEqual(prof["DETENGA_db"], "rexdb-metazoa", path.name)
             self.assertIn("OMARK", prof["Analysis"])
 
+    def test_gaqet_takes_lowercase_yaml(self) -> None:
+        """GAQET 1.17.6 rejects --YAML (README spelling); it needs --yaml/-i (Salvia, 2026-12-14)."""
+        for path in (DEFAULT, ROOT / "registry" / "salvia.yaml"):
+            cmd = registry.load_extras(path).gaqet["1.17.6"].command
+            self.assertIn("--yaml", cmd, path.name)
+            self.assertNotIn("--YAML", cmd, path.name)
+
 
 class TestDigest(unittest.TestCase):
     """Model 'files' can be folders (Tiberius weights)."""

@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.5.1] — 2026-12-14
+
+### Fixed
+- GAQET was called with `--YAML` (as in GAQET2's README); GAQET 1.17.6 accepts only
+  `--yaml`/`-i` and exited 2 on every annotation (Salvia, Bubo bubo). The test stand-in
+  now uses GAQET's real option names.
+
 ## [v0.5.0] — 2026-12-14
 
 ### Added

@@ -28,7 +28,7 @@ qc:
     "1.17.6":
       runtime: conda
       conda_env: GAQET
-      command: [GAQET, --YAML, "{config}", -s, "{label}"]   # -s confirmed (2026-12-11)
+      command: [GAQET, --yaml, "{config}", -s, "{label}"]   # --yaml/-i and -s confirmed on GAQET 1.17.6 (Salvia, 2026-12-14); the README's --YAML is rejected
       plot_command: [GAQET_PLOT, -i, "{table}", -o, "{figure}"]
       disk_factor: 2.0          # × genome size per assessment — VERIFY
       citation: "GAQET, https://github.com/victorgcb1987/GAQET2"
