@@ -40,9 +40,9 @@ gaqet_profiles:
     Analysis: [AGAT, BUSCO, PSAURON, DETENGA, OMARK, PROTHOMOLOGY]
     BUSCO_lineages: [embryophyta_odb12]         # VERIFY name accepted by GAQET 1.17.6 (odb10?)
     DETENGA_db: rexdb-plant
-    OMARK_db: /data/shared_dbs/omark/LUCA.h5    # VERIFY it is the Jul2024 release
+    OMARK_db: /data/shared_dbs/omark/LUCA.h5    # OMA Jul2024 (Zenodo 17826591, md5 0a437cdd…6ca4), checked 2026-12-14
     PROTHOMOLOGY_tags:
-      - SWISSPROT: /data/shared_dbs/swissprot/uniprot_sprot_r2026_12.dmnd   # VERIFY path
+      - SWISSPROT: /data/shared_dbs/swissprot/uniprot_sprot_r2026_12.dmnd   # exists on Salvia (2026-12-14)
     Intron_Threshold: 100
   aves:
     # Birds. aves_odb12 is on busco-data.ezlab.org (2026-05-22; aves_odb10 also exists if
@@ -52,9 +52,9 @@ gaqet_profiles:
     Analysis: [AGAT, BUSCO, PSAURON, DETENGA, OMARK, PROTHOMOLOGY]
     BUSCO_lineages: [aves_odb12]
     DETENGA_db: rexdb-metazoa
-    OMARK_db: /data/shared_dbs/omark/LUCA.h5    # VERIFY it is the Jul2024 release
+    OMARK_db: /data/shared_dbs/omark/LUCA.h5    # OMA Jul2024 (Zenodo 17826591, md5 0a437cdd…6ca4), checked 2026-12-14
     PROTHOMOLOGY_tags:
-      - SWISSPROT: /data/shared_dbs/swissprot/uniprot_sprot_r2026_12.dmnd   # VERIFY path
+      - SWISSPROT: /data/shared_dbs/swissprot/uniprot_sprot_r2026_12.dmnd   # exists on Salvia (2026-12-14)
     Intron_Threshold: 100
 
 tools:
