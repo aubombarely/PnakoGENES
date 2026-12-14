@@ -43,6 +43,15 @@ gaqet_profiles:
     BUSCO_lineages: [embryophyta_odb12]         # VERIFY name accepted by GAQET 1.17.6 (odb10?)
     DETENGA_db: rexdb-plant
     Intron_Threshold: 100
+  aves:
+    # Birds. aves_odb12 is on busco-data.ezlab.org (2026-05-22; aves_odb10 also exists if
+    # the BUSCO in the GAQET env predates odb12). rexdb-metazoa is accepted by GAQET's
+    # DeTEnGA (src/detenga.py REXDB_PFAMS). Give --taxid (OMArk) per species, e.g. 30461
+    # for Bubo bubo (NCBI). Intron_Threshold kept at GAQET's default (100 bp).
+    Analysis: [AGAT, BUSCO, PSAURON, DETENGA, OMARK, PROTHOMOLOGY]
+    BUSCO_lineages: [aves_odb12]
+    DETENGA_db: rexdb-metazoa
+    Intron_Threshold: 100
 
 tools:
 

@@ -111,6 +111,14 @@ class TestDefaultYaml(unittest.TestCase):
             cmd = runner.fill_template(spec.command, values)
             self.assertEqual(cmd[cmd.index("--temporary-dir") + 1], "/w/tmp/x", path.name)
 
+    def test_aves_gaqet_profile(self) -> None:
+        """Bird settings: BUSCO aves_odb12 and the metazoan REXdb for DeTEnGA."""
+        for path in (DEFAULT, ROOT / "registry" / "salvia.yaml"):
+            prof = registry.load_extras(path).profiles["aves"]
+            self.assertEqual(prof["BUSCO_lineages"], ["aves_odb12"], path.name)
+            self.assertEqual(prof["DETENGA_db"], "rexdb-metazoa", path.name)
+            self.assertIn("OMARK", prof["Analysis"])
+
 
 class TestDigest(unittest.TestCase):
     """Model 'files' can be folders (Tiberius weights)."""

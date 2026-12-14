@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.5.0] — 2026-12-14
+
+### Added
+- GAQET profile `aves` (birds): BUSCO `aves_odb12`, DeTEnGA `rexdb-metazoa`; give the
+  species' NCBI taxid with `--taxid` for OMArk (e.g. 30461 for *Bubo bubo*).
+
 ## [v0.4.3] — 2026-12-13
 
 ### Fixed

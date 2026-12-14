@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/PnakoGENES_logo.svg" width="260"/></p>
 
 <p align="center">
-<img src="https://img.shields.io/badge/version-v0.4.3-teal"/>
+<img src="https://img.shields.io/badge/version-v0.5.0-teal"/>
 <img src="https://img.shields.io/badge/python-3.10%2B-blue"/>
 <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey"/>
 · <a href="CHANGELOG.md">Changelog</a>
@@ -164,7 +164,7 @@ assessed with the same settings.
 | `--microexon_max` | 6 | Internal exons of this length or shorter count as micro-exons |
 | `--min_seqid_overlap` | 0.01 | Minimum fraction of a reference's seqIDs found in the genome (0.0 disables) |
 | `--skip_disk_check` | | Run even if the free space looks too small |
-| `--gaqet_profile` | — | Registry profile, e.g. `embryophyta` (turns GAQET on) |
+| `--gaqet_profile` | — | Registry profile: `embryophyta` (plants) or `aves` (birds); turns GAQET on |
 | `--gaqet_config` | — | GAQET-style YAML (turns GAQET on; overrides the profile) |
 | `--taxid` | — | NCBI taxonomy ID for OMArk |
 | `--busco_lineages` | — | Comma-separated BUSCO lineages |

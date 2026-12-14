@@ -44,6 +44,18 @@ gaqet_profiles:
     PROTHOMOLOGY_tags:
       - SWISSPROT: /data/shared_dbs/swissprot/uniprot_sprot_r2026_12.dmnd   # VERIFY path
     Intron_Threshold: 100
+  aves:
+    # Birds. aves_odb12 is on busco-data.ezlab.org (2026-05-22; aves_odb10 also exists if
+    # the BUSCO in the GAQET env predates odb12). rexdb-metazoa is accepted by GAQET's
+    # DeTEnGA (src/detenga.py REXDB_PFAMS). Give --taxid (OMArk) per species, e.g. 30461
+    # for Bubo bubo (NCBI). Intron_Threshold kept at GAQET's default (100 bp).
+    Analysis: [AGAT, BUSCO, PSAURON, DETENGA, OMARK, PROTHOMOLOGY]
+    BUSCO_lineages: [aves_odb12]
+    DETENGA_db: rexdb-metazoa
+    OMARK_db: /data/shared_dbs/omark/LUCA.h5    # VERIFY it is the Jul2024 release
+    PROTHOMOLOGY_tags:
+      - SWISSPROT: /data/shared_dbs/swissprot/uniprot_sprot_r2026_12.dmnd   # VERIFY path
+    Intron_Threshold: 100
 
 tools:
 
