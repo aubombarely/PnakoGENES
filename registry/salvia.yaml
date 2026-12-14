@@ -38,7 +38,7 @@ qc:
 gaqet_profiles:
   embryophyta:
     Analysis: [AGAT, BUSCO, PSAURON, DETENGA, OMARK, PROTHOMOLOGY]
-    BUSCO_lineages: [embryophyta_odb12]         # VERIFY name accepted by GAQET 1.17.6 (odb10?)
+    BUSCO_lineages: [embryophyta_odb12]         # odb12 needs BUSCO ≥6; the GAQET 1.17.6 env has BUSCO 6.0.0 (Salvia, 2026-12-14)
     DETENGA_db: rexdb-plant
     OMARK_db: /data/shared_dbs/omark/LUCA.h5    # OMA Jul2024 (Zenodo 17826591, md5 0a437cdd…6ca4), checked 2026-12-14
     PROTHOMOLOGY_tags:
