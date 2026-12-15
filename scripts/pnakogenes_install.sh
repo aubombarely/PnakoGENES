@@ -11,7 +11,7 @@
 # Works with bash 3.2 (macOS) and later.
 set -euo pipefail
 
-VERSION="v0.5.2"
+VERSION="v0.5.3"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=../install/recipes.sh
 source "$REPO/install/recipes.sh"
@@ -119,9 +119,20 @@ make_env() {            # make_env NAME CHANNEL_ARGS... -- PACKAGES...
     while [ "$1" != "--" ]; do channels+=("$1"); shift; done
     shift
     prefix="$PNK_HOME/envs/$name"
-    rm -rf "$prefix"
-    run_logged conda create -y -p "$prefix" --override-channels --strict-channel-priority \
-        "${channels[@]}" "$@"
+    # Keep the old env aside until the new one is built: a failed solve must not leave
+    # the user with no env at all. Moving back to the same path is safe for conda.
+    rm -rf "$prefix.old"
+    if [ -e "$prefix" ]; then mv "$prefix" "$prefix.old"; fi
+    if ! run_logged conda create -y -p "$prefix" --override-channels \
+            --strict-channel-priority "${channels[@]}" "$@"; then
+        rm -rf "$prefix"
+        if [ -e "$prefix.old" ]; then
+            mv "$prefix.old" "$prefix"
+            log "  conda create failed for $name — kept the previous env (see the install log)"
+        fi
+        return 1
+    fi
+    rm -rf "$prefix.old"
     tv="${name#pnakogenes_}"
     record "${tv%_v*}" "${tv##*_v}" env="$prefix" packages="$*"
 }

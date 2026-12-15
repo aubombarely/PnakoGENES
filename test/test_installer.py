@@ -69,12 +69,24 @@ class TestInstaller(unittest.TestCase):
         self.assertEqual(len(inst.call_lines("conda create")), n_create)
         self.assertRegex(res.stderr, r"annevo\s+2\.3\.3\s+skipped")
 
-    def test_gaqet_env_includes_psauron(self) -> None:
+    def test_gaqet_env_does_not_pin_psauron(self) -> None:
+        """gaqet 1.17.6 depends on psauron 1.1.3 itself; a second pin made conda fail."""
         inst = Install()
         self.assertEqual(inst.run("--gaqet", "1.17.6").returncode, 0)
         create = [c for c in inst.call_lines("conda create") if "pnakogenes_gaqet_v1.17.6" in c]
         self.assertTrue(create)
-        self.assertIn("psauron=1.0.6", create[0])
+        self.assertNotIn("psauron", create[0])
+
+    def test_failed_rebuild_keeps_the_old_env(self) -> None:
+        inst = Install()
+        self.assertEqual(inst.run("--gaqet", "1.17.6").returncode, 0)
+        env = inst.home / "envs" / "pnakogenes_gaqet_v1.17.6"
+        (env / "bin" / "GAQET").write_text("old")
+        res = inst.run("--gaqet", "1.17.6", "--force", env={"STUB_CREATE_FAIL": "gaqet"})
+        self.assertEqual(res.returncode, 1, res.stderr)
+        self.assertEqual((env / "bin" / "GAQET").read_text(), "old")
+        self.assertFalse((env.parent / (env.name + ".old")).exists())
+        self.assertIn("kept the previous", res.stderr)
 
     def test_containers_and_weights(self) -> None:
         inst = Install()

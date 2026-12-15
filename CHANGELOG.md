@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.5.3] — 2026-12-15
+
+### Fixed
+- v0.5.2 broke the GAQET install: gaqet 1.17.6 already depends on `psauron` 1.1.3 (an
+  exact pin), so the extra `psauron=1.0.6` made conda fail to solve. The pin is gone;
+  the env gets PSAURON 1.1.3 from gaqet itself.
+- A failed rebuild (`--force`) no longer leaves the tool with no env: the installer
+  moves the old env aside, builds the new one, and puts the old env back if
+  `conda create` fails.
+
 ## [v0.5.2] — 2026-12-15
 
 ### Fixed
