@@ -88,5 +88,5 @@ Per tool version, two optional keys:
 
 **Placeholders:** steps use `{raw}` (input), `{output}`, `{threads}`; GAQET uses
 `{config}` (the per-annotation YAML) and `{label}`; the plot uses `{table}` and
-`{figure}`. `--check_registry` also checks step/GAQET images and the database
+`{figure}` (`<prefix>_plot.<format>`), or `{prefix}` and `{format}` for GAQET 2.x. `--check_registry` also checks step/GAQET images and the database
 paths in the profiles (`OMARK_db`, `PROTHOMOLOGY_tags`).
