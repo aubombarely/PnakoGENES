@@ -60,6 +60,11 @@ def conda_prefix_args(env: str) -> list[str]:
     return ["-p", env] if "/" in env else ["-n", env]
 
 
+# `conda run` puts the env's bin/ where the active env's was, so anything a shell rc put
+# before it (e.g. ~/.local/bin with an old pip --user tool) still wins. Put it first.
+ENV_BIN_FIRST = ["sh", "-c", 'PATH="$CONDA_PREFIX/bin:$PATH" exec "$@"', "sh"]
+
+
 def wrap_runtime(spec: ToolSpec | StepSpec | QcSpec, command: list[str], container_exe: str,
                  binds: list[str] | tuple[str, ...] = ()) -> list[str]:
     """Prefix the command for its runtime (container image, conda env or none).
@@ -71,7 +76,7 @@ def wrap_runtime(spec: ToolSpec | StepSpec | QcSpec, command: list[str], contain
         return [container_exe, *spec.container_args, *extra, str(spec.image), *command]
     if spec.runtime == "conda":
         return ["conda", "run", "--no-capture-output", *conda_prefix_args(str(spec.conda_env)),
-                *command]
+                *ENV_BIN_FIRST, *command]
     return command
 
 

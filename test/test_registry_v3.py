@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -55,10 +56,27 @@ class TestRuntime(unittest.TestCase):
 
     def test_conda_env_by_path(self) -> None:
         cmd = runner.wrap_runtime(self.spec("/h/envs/pnakogenes_annevo_v2.3.3"), ["a"], "apptainer")
-        self.assertEqual(cmd, ["conda", "run", "--no-capture-output", "-p",
-                               "/h/envs/pnakogenes_annevo_v2.3.3", "a"])
+        self.assertEqual(cmd[:5], ["conda", "run", "--no-capture-output", "-p",
+                                   "/h/envs/pnakogenes_annevo_v2.3.3"])
+        self.assertEqual(cmd[-1], "a")
         self.assertEqual(runner.wrap_runtime(self.spec("GAQET"), ["a"], "apptainer")[3:5],
                          ["-n", "GAQET"])
+
+    def test_env_bin_comes_before_user_path(self) -> None:
+        """~/.local/bin ahead of the env in PATH ran an old pip psauron (Salvia, 2026-12-15)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            for d in ("local_bin", "env/bin"):
+                (tmp / d).mkdir(parents=True)
+                tool = tmp / d / "psauron"
+                tool.write_text(f"#!/bin/sh\necho {d}\n")
+                tool.chmod(0o755)
+            cmd = runner.wrap_runtime(self.spec(str(tmp / "env")), ["psauron"], "apptainer")
+            inner = cmd[5:]          # what `conda run -p ENV` would execute
+            env = {"PATH": f"{tmp / 'local_bin'}:{tmp / 'env/bin'}:/usr/bin:/bin",
+                   "CONDA_PREFIX": str(tmp / "env")}
+            out = subprocess.run(inner, env=env, capture_output=True, text=True, check=True)
+            self.assertEqual(out.stdout.strip(), "env/bin")
 
     def test_check_field_parsed(self) -> None:
         text = TOOL.replace("runtime: local", "runtime: local\n      check: [python, -c, 'import numba']")

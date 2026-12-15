@@ -47,7 +47,7 @@ class TestReviewFixes(unittest.TestCase):
 
     def test_interproscan_put_first_inside_the_env(self) -> None:   # finding 5
         cmd = gaqet.command(QC, Path("/c.yaml"), "x", "apptainer", (), ipr_dir="/ipr")
-        i = cmd.index("sh")
+        i = cmd.index('PATH="$0:$PATH"; exec "$@"') - 2   # after the env-bin-first wrapper
         self.assertEqual(cmd[i:i + 4], ["sh", "-c", 'PATH="$0:$PATH"; exec "$@"', "/ipr"])
         self.assertLess(cmd.index("-p"), i)
         self.assertEqual(cmd[i + 4], "GAQET")

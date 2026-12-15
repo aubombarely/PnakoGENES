@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.5.4] — 2026-12-15
+
+### Fixed
+- Tools in conda envs could run a different copy of a program found earlier on PATH.
+  `conda run` puts the env's `bin/` where the active env's was, so folders a shell rc
+  file adds in front (on Salvia `~/.local/bin`, with an old `pip --user` PSAURON) still
+  won, and PSAURON FAILED inside GAQET. Every conda-env command now runs with the env's
+  `bin/` first on PATH (InterProScan's folder still goes ahead of it for GAQET).
+
 ## [v0.5.3] — 2026-12-15
 
 ### Fixed
