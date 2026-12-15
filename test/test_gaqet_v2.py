@@ -66,5 +66,17 @@ class TestRegistry210(unittest.TestCase):
             self.assertEqual(registry.latest_gaqet(extras, "1.17.6").plot_formats, None)
 
 
+class TestBuscoPairs(unittest.TestCase):
+    """Profiles run a broad and a clade BUSCO dataset, as usual for plants."""
+
+    def test_profiles_have_broad_and_clade_lineages(self) -> None:
+        expected = {"embryophyta": ["viridiplantae_odb12", "embryophyta_odb12"],
+                    "aves": ["vertebrata_odb12", "aves_odb12"]}
+        for name in ("default.yaml", "salvia.yaml"):
+            profiles = registry.load_extras(ROOT / "registry" / name).profiles
+            for profile, lineages in expected.items():
+                self.assertEqual(profiles[profile]["BUSCO_lineages"], lineages, f"{name} {profile}")
+
+
 if __name__ == "__main__":
     unittest.main()

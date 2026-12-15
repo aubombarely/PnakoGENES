@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.6.1] — 2026-12-15
+
+### Changed
+- GAQET profiles run a broad and a clade BUSCO dataset, as usual for plants:
+  `embryophyta` = viridiplantae_odb12 + embryophyta_odb12; `aves` = vertebrata_odb12 +
+  aves_odb12 (all on busco-data.ezlab.org, 2026-05-22). Annotations already assessed
+  with one dataset are assessed again (the settings are part of the fingerprint).
+
 ## [v0.6.0] — 2026-12-15
 
 ### Added

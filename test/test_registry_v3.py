@@ -130,10 +130,10 @@ class TestDefaultYaml(unittest.TestCase):
             self.assertEqual(cmd[cmd.index("--temporary-dir") + 1], "/w/tmp/x", path.name)
 
     def test_aves_gaqet_profile(self) -> None:
-        """Bird settings: BUSCO aves_odb12 and the metazoan REXdb for DeTEnGA."""
+        """Bird settings: BUSCO vertebrata + aves odb12 and the metazoan REXdb for DeTEnGA."""
         for path in (DEFAULT, ROOT / "registry" / "salvia.yaml"):
             prof = registry.load_extras(path).profiles["aves"]
-            self.assertEqual(prof["BUSCO_lineages"], ["aves_odb12"], path.name)
+            self.assertEqual(prof["BUSCO_lineages"], ["vertebrata_odb12", "aves_odb12"], path.name)
             self.assertEqual(prof["DETENGA_db"], "rexdb-metazoa", path.name)
             self.assertIn("OMARK", prof["Analysis"])
 
