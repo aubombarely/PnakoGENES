@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # pnakogenes_install.sh — per-user, pinned installs of the tools PnakoGENES runs.
 #
-#   bash scripts/pnakogenes_install.sh --helixer 0.3.8 --annevo 2.3.3 --tiberius 2.0.9 --gaqet 1.17.6
+#   bash scripts/pnakogenes_install.sh --helixer 0.3.8 --annevo 2.3.3 --tiberius 2.0.9 --gaqet 2.1.0
 #
 # Everything goes under $PNAKOGENES_HOME (default ~/pnakogenes_tools), conda envs
 # included (envs/pnakogenes_<tool>_v<version>, created by path). AGAT is always
@@ -11,7 +11,7 @@
 # Works with bash 3.2 (macOS) and later.
 set -euo pipefail
 
-VERSION="v0.5.4"
+VERSION="v0.6.0"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=../install/recipes.sh
 source "$REPO/install/recipes.sh"

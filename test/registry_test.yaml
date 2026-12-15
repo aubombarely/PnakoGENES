@@ -17,6 +17,13 @@ qc:
       plot_command: [python3, "$PNAKOGENES_TEST/fake_gaqet_plot.py", -i, "{table}", -o, "{figure}"]
       disk_factor: 0.0
       citation: "test only"
+    "0.9":                    # GAQET 2.x-style plot (kept below 1.0 so 1.0 stays the default)
+      runtime: local
+      command: [python3, "$PNAKOGENES_TEST/fake_gaqet.py", --yaml, "{config}", -s, "{label}"]
+      plot_command: [python3, "$PNAKOGENES_TEST/fake_gaqet_plot.py", -i, "{table}", -p, "{prefix}", -f, "{format}"]
+      plot_formats: [png, jpeg, svg]
+      disk_factor: 0.0
+      citation: "test only"
 gaqet_profiles:
   testprofile:
     Analysis: [AGAT, BUSCO, OMARK, PROTHOMOLOGY]

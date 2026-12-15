@@ -27,6 +27,9 @@ def main() -> None:
     cfg = yaml.safe_load(args.yaml.read_text())
     out = Path(cfg["Basedir"]) / f"{args.species}_GAQET.stats.tsv"
     psauron = os.environ.get("FAKEGAQET_PSAURON", "0.91")   # 'FAILED' like a broken PSAURON
+    only = os.environ.get("FAKEGAQET_PSAURON_ONLY")         # ...for this label only
+    if only and only != args.species:
+        psauron = "0.91"
     out.write_text("Species\tAnnotation\tBUSCO_C\tPSAURON SCORE\tAnalyses\n"
                    f"GAQETname\t{cfg['Annotation']}\t95.0\t{psauron}\t{','.join(cfg['Analysis'])}\n")
 

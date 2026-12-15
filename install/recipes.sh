@@ -9,7 +9,7 @@
 # are defined in the installer. A models_<tool>_<ver> function, when present, fetches
 # missing models; the installer also runs it for a tool that is already installed.
 
-RECIPE_VERSIONS=(helixer:0.3.8 tiberius:2.0.9 annevo:2.3.3 gaqet:1.17.6 agat:1.7.0)
+RECIPE_VERSIONS=(helixer:0.3.8 tiberius:2.0.9 annevo:2.3.3 gaqet:1.17.6 gaqet:2.1.0 agat:1.7.0)
 
 # Disk needed per install, GB (estimates: env/image + models). Checked before installing.
 DISK_GB_helixer=6
@@ -28,6 +28,11 @@ install_agat_1_7_0() {
 # conda cannot solve it (Salvia, 2026-12-15).
 install_gaqet_1_17_6() {
     make_env pnakogenes_gaqet_v1.17.6 -c victorgcb -c conda-forge -c bioconda -- gaqet=1.17.6
+}
+
+# ── GAQET 2.1.0 ── channel victorgcb, released 2026-12-14; brings psauron 1.1.0 itself.
+install_gaqet_2_1_0() {
+    make_env pnakogenes_gaqet_v2.1.0 -c victorgcb -c conda-forge -c bioconda -- gaqet=2.1.0
 }
 
 # ── ANNEVO 2.3.3 ── untagged; commit 42c920f. Packages from the ANNEVO README's manual

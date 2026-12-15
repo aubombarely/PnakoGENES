@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/PnakoGENES_logo.svg" width="260"/></p>
 
 <p align="center">
-<img src="https://img.shields.io/badge/version-v0.5.4-teal"/>
+<img src="https://img.shields.io/badge/version-v0.6.0-teal"/>
 <img src="https://img.shields.io/badge/python-3.10%2B-blue"/>
 <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey"/>
 · <a href="CHANGELOG.md">Changelog</a>
@@ -64,14 +64,14 @@ finds them through `registry/default.yaml`.
 ```bash
 conda activate pnakogenes
 bash scripts/pnakogenes_install.sh --list            # versions with a recipe
-bash scripts/pnakogenes_install.sh --helixer 0.3.8 --annevo 2.3.3 --tiberius 2.0.9 --gaqet 1.17.6
+bash scripts/pnakogenes_install.sh --helixer 0.3.8 --annevo 2.3.3 --tiberius 2.0.9 --gaqet 2.1.0
 bash scripts/pnakogenes_install.sh --check           # rerun the smoke tests later
 ```
 
 ```
 $PNAKOGENES_HOME/
 ├── envs/pnakogenes_annevo_v2.3.3/       conda envs, created by path
-├── envs/pnakogenes_gaqet_v1.17.6/       (AGAT 1.7.0 is always installed)
+├── envs/pnakogenes_gaqet_v2.1.0/        (AGAT 1.7.0 is always installed)
 ├── images/helixer_v0.3.8.sif            Apptainer/Singularity images
 ├── images/tiberius_v2.0.9.sif
 ├── sw/ANNEVO_v2.3.3/                    ANNEVO code at its pinned commit
@@ -123,7 +123,7 @@ BUSCO downloads its lineage during the GAQET run, so that step needs internet.
 ```bash
 python3 scripts/PnakoGENES.py --list                 # tools, steps, GAQET, profiles
 python3 scripts/PnakoGENES.py --check_registry       # do all registry paths exist and work?
-python3 scripts/PnakoGENES.py --check_tools annevo:2.3.3,gaqet:1.17.6   # smoke tests
+python3 scripts/PnakoGENES.py --check_tools annevo:2.3.3,gaqet:2.1.0   # smoke tests
 
 python3 scripts/PnakoGENES.py \
     --genome genome.fasta \
@@ -173,7 +173,7 @@ assessed with the same settings.
 | `--no_gaqet` | | Predictions only |
 | `--gaqet_threads` | 24 | GAQET threads (Salvia: above 24, post on Discord first) |
 | `--gaqet_version` | highest in registry | GAQET version |
-| `--plot_format` | `pdf` | GAQET_PLOT format(s), comma-separated |
+| `--plot_format` | `pdf` | GAQET_PLOT format(s), comma-separated. GAQET 2.x draws png/jpeg/svg only: pdf becomes png. An analysis that FAILED for any annotation is left out of the plot for all of them (kept as FAILED in the comparison table) |
 | `--list` | | List tools, versions, models, steps, GAQET, profiles and exit |
 | `--check_registry` | | Report missing registry paths, run every smoke test, and exit |
 | `--check_tools` | | `TOOL:VERSION[,…]`: run these tools' smoke tests; exit 0 or 2 |
@@ -197,7 +197,8 @@ problem found before anything ran.
 │   ├── <label>.run_summary.json             per-annotation provenance
 │   ├── <label>.GAQET.stats.tsv              GAQET row of each annotation
 │   ├── <genome>.GAQET.comparison.tsv        one row per annotation + micro-exon columns
-│   ├── <genome>.GAQET_plot.<fmt>            GAQET_PLOT figure
+│   ├── <genome>.GAQET_plot.<fmt>            GAQET_PLOT figure (GAQET 2.x adds
+│   │                                         _longest_isoform_plot and _CAP*.tsv scores)
 │   └── <genome>.pnakogenes.run_summary.json the whole run
 ├── workdir/
 │   ├── predictions/<label>.raw.gff3         predictor output before post-processing

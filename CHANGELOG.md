@@ -1,5 +1,23 @@
 # Changelog
 
+## [v0.6.0] — 2026-12-15
+
+### Added
+- GAQET 2.1.0 (released 2026-12-14 on the victorgcb channel; brings PSAURON 1.1.0):
+  installer recipe `--gaqet 2.1.0` (env `pnakogenes_gaqet_v2.1.0`) and registry entries
+  in `default.yaml` and `salvia.yaml`. It is now the default GAQET (the highest version);
+  `--gaqet_version 1.17.6` keeps the old one. Runs assessed with 1.17.6 are redone, since
+  the GAQET version is part of the assessment fingerprint.
+- `plot_command` placeholders `{prefix}` and `{format}` (GAQET_PLOT 2.x takes `-p/-f`),
+  and an optional `plot_formats` list per GAQET version: formats it cannot draw (pdf for
+  2.x) are drawn as png, with a log line.
+
+### Changed
+- An analysis that FAILED for any annotation is now left out of the plot for every
+  annotation (was: only that annotation's cell emptied). GAQET_PLOT 2.x stops when an
+  analysis is missing for some annotations only, and leaving it out for all keeps the
+  comparison fair. The comparison table still records FAILED.
+
 ## [v0.5.4] — 2026-12-15
 
 ### Fixed

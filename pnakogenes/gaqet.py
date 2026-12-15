@@ -214,10 +214,21 @@ def interproscan_dir(settings: dict) -> str | None:
     return str(Path(str(ipr)).parent) if ipr else None
 
 
+PLOT_SUFFIX = "_plot"
+
+
 def plot_command(qc: QcSpec, table: Path, figure: Path, container_exe: str,
                  binds: list[str] | tuple[str, ...] = ()) -> list[str]:
-    """The GAQET_PLOT command for the comparison table."""
-    inner = runner.fill_template(qc.plot_command, {"table": str(table), "figure": str(figure)})
+    """The GAQET_PLOT command for the comparison table.
+
+    figure is <prefix>_plot.<format>: GAQET_PLOT 1.17.6 takes it whole (-o {figure});
+    2.x takes {prefix} and {format} (-p/-f) and writes <prefix>_plot.<format> itself,
+    plus its longest-isoform plot and CAP score tables next to it.
+    """
+    fmt = figure.suffix.lstrip(".")
+    prefix = str(figure)[:-len(f"{PLOT_SUFFIX}.{fmt}")]
+    inner = runner.fill_template(qc.plot_command, {"table": str(table), "figure": str(figure),
+                                                   "prefix": prefix, "format": fmt})
     return runner.wrap_runtime(qc, inner, container_exe, binds)
 
 
@@ -254,16 +265,31 @@ def merge_tables(rows: list[tuple[str, Path, dict[str, object]]], out: Path,
         merged += [row | {"Species": short} | {k: str(v) for k, v in extra.items()}
                    for row in data]
     _write_tsv(out, header + extra_cols, merged)
-    _write_tsv(plot_input, header, [_blank_failed(row) for row in merged])
+    failed = {k for row in merged for k, v in row.items() if v == FAILED}
+    _write_tsv(plot_input, header, [_blank(row, failed) for row in merged])
     return len(merged)
 
 
 FAILED = "FAILED"
 
 
-def _blank_failed(row: dict) -> dict:
-    """A row with GAQET's 'FAILED' cells left empty (GAQET_PLOT 1.17.6 crashes on them)."""
-    return {k: ("" if v == FAILED else v) for k, v in row.items()}
+def plot_formats(qc: QcSpec, wanted: list[str]) -> tuple[list[str], list[str]]:
+    """(formats to draw, formats this GAQET_PLOT cannot draw). Those fall back to png."""
+    if qc.plot_formats is None:
+        return wanted, []
+    unsupported = [f for f in wanted if f not in qc.plot_formats]
+    drawn = [f if f in qc.plot_formats else "png" for f in wanted]
+    return list(dict.fromkeys(drawn)), unsupported
+
+
+def _blank(row: dict, columns: set[str]) -> dict:
+    """A row with the given columns left empty.
+
+    A column with a FAILED cell in any annotation is emptied in every annotation, so all
+    are compared on the same metrics: GAQET_PLOT 1.17.6 crashes on FAILED, and 2.x stops
+    when an analysis is missing for some annotations only.
+    """
+    return {k: ("" if k in columns else v) for k, v in row.items()}
 
 
 def failed_columns(stats: Path) -> list[str]:

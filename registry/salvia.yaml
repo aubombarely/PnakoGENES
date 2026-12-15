@@ -35,6 +35,18 @@ qc:
       plot_command: [GAQET_PLOT, -i, "{table}", -o, "{figure}"]
       disk_factor: 2.0          # × genome size per assessment — VERIFY
       citation: "GAQET, https://github.com/victorgcb1987/GAQET2"
+    "2.1.0":
+      runtime: conda
+      conda_env: $PNAKOGENES_HOME/envs/pnakogenes_gaqet_v2.1.0
+      # Released 2026-12-14 (victorgcb channel; pins psauron 1.1.0). Same GAQET CLI as 1.17.6.
+      check: [sh, -c, "GAQET -v && python -c 'import psauron.psauron'"]
+      command: [GAQET, --yaml, "{config}", -s, "{label}"]
+      # 2.x writes {prefix}_plot.{format}, {prefix}_longest_isoform_plot.{format} and the
+      # {prefix}_CAP*.tsv score tables; png/jpeg/svg only (pdf is drawn as png).
+      plot_command: [GAQET_PLOT, -i, "{table}", -p, "{prefix}", -f, "{format}"]
+      plot_formats: [png, jpeg, svg]
+      disk_factor: 2.0          # × genome size per assessment — VERIFY
+      citation: "GAQET, https://github.com/victorgcb1987/GAQET2"
 
 # Clade settings in GAQET's own YAML keys. ID, Assembly, Annotation, Basedir and
 # Threads are always set by PnakoGENES per annotation.
@@ -52,6 +64,8 @@ gaqet_profiles:
     # the BUSCO in the GAQET env predates odb12). rexdb-metazoa is accepted by GAQET's
     # DeTEnGA (src/detenga.py REXDB_PFAMS). Give --taxid (OMArk) per species, e.g. 30461
     # for Bubo bubo (NCBI). Intron_Threshold kept at GAQET's default (100 bp).
+    # GAQET 2.x ignores Intron_Threshold and uses Intron_Artifact_Threshold (30) and
+    # Intron_Floor_Threshold (50) instead; left at those defaults.
     Analysis: [AGAT, BUSCO, PSAURON, DETENGA, OMARK, PROTHOMOLOGY]
     BUSCO_lineages: [aves_odb12]
     DETENGA_db: rexdb-metazoa

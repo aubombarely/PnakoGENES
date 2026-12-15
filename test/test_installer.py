@@ -77,6 +77,13 @@ class TestInstaller(unittest.TestCase):
         self.assertTrue(create)
         self.assertNotIn("psauron", create[0])
 
+    def test_gaqet_2_1_0_env(self) -> None:
+        inst = Install()
+        self.assertEqual(inst.run("--gaqet", "2.1.0").returncode, 0)
+        create = [c for c in inst.call_lines("conda create") if "pnakogenes_gaqet_v2.1.0" in c]
+        self.assertTrue(create)
+        self.assertTrue(create[0].endswith("gaqet=2.1.0"), create[0])
+
     def test_failed_rebuild_keeps_the_old_env(self) -> None:
         inst = Install()
         self.assertEqual(inst.run("--gaqet", "1.17.6").returncode, 0)

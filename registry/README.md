@@ -70,6 +70,8 @@ qc:
       conda_env: GAQET
       command: [GAQET, --YAML, "{config}", -s, "{label}"]
       plot_command: [GAQET_PLOT, -i, "{table}", -o, "{figure}"]
+      # GAQET 2.x: plot_command: [GAQET_PLOT, -i, "{table}", -p, "{prefix}", -f, "{format}"]
+      #            plot_formats: [png, jpeg, svg]   # formats it can draw; others are drawn as png
       disk_factor: 2.0         # workdir space per assessment, × genome size
 gaqet_profiles:
   <name>:                      # chosen with --gaqet_profile; GAQET's own YAML keys

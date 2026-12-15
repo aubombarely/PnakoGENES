@@ -395,7 +395,11 @@ def merge_and_plot(records: list[dict], ctx: Context, grun: gaqet.GaqetRun,
     ctx.logger.log(f"  Comparison   : {table} ({len(rows)} annotations)")
     for short, column in gaqet.failed_analyses(table):
         ctx.logger.log(f"  WARNING: GAQET '{column}' FAILED for {short} — left out of the "
-                       f"plot; see workdir/gaqet/{stem}.{short}/GAQET.log.txt")
+                       f"plot for every annotation; see workdir/gaqet/{stem}.{short}/GAQET.log.txt")
+    formats, unsupported = gaqet.plot_formats(grun.qc, formats)
+    for fmt in unsupported:
+        ctx.logger.log(f"  GAQET_PLOT {grun.qc.version} cannot draw {fmt} "
+                       f"(only {', '.join(grun.qc.plot_formats)}) — drawing png instead")
     plots, status = [], "ok"
     for fmt in formats:
         figure = ctx.results / f"{stem}.GAQET_plot.{fmt}"

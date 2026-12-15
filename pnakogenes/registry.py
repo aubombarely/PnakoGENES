@@ -79,6 +79,7 @@ class QcSpec:
     citation: str
     disk_factor: float
     check: list[str] | None = None
+    plot_formats: list[str] | None = None   # formats GAQET_PLOT can draw; None = any
 
 
 @dataclass(frozen=True)
@@ -297,6 +298,8 @@ def _parse_qc(version: str, spec: dict) -> QcSpec:
                   command=_expand_list(spec["command"]),
                   plot_command=_expand_list(spec["plot_command"]),
                   disk_factor=float(spec.get("disk_factor", 1.0)),
+                  plot_formats=[str(f) for f in spec["plot_formats"]]
+                  if spec.get("plot_formats") else None,
                   **_runtime_fields(spec))
 
 
