@@ -11,7 +11,7 @@
 # Works with bash 3.2 (macOS) and later.
 set -euo pipefail
 
-VERSION="v0.5.1"
+VERSION="v0.5.2"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=../install/recipes.sh
 source "$REPO/install/recipes.sh"

@@ -26,8 +26,9 @@ def main() -> None:
         raise SystemExit(5)
     cfg = yaml.safe_load(args.yaml.read_text())
     out = Path(cfg["Basedir"]) / f"{args.species}_GAQET.stats.tsv"
-    out.write_text("Species\tAnnotation\tBUSCO_C\tAnalyses\n"
-                   f"GAQETname\t{cfg['Annotation']}\t95.0\t{','.join(cfg['Analysis'])}\n")
+    psauron = os.environ.get("FAKEGAQET_PSAURON", "0.91")   # 'FAILED' like a broken PSAURON
+    out.write_text("Species\tAnnotation\tBUSCO_C\tPSAURON SCORE\tAnalyses\n"
+                   f"GAQETname\t{cfg['Annotation']}\t95.0\t{psauron}\t{','.join(cfg['Analysis'])}\n")
 
 
 if __name__ == "__main__":

@@ -29,7 +29,9 @@ qc:
     "1.17.6":
       runtime: conda
       conda_env: $PNAKOGENES_HOME/envs/pnakogenes_gaqet_v1.17.6
-      check: [GAQET, -v]
+      # GAQET itself and PSAURON (not a dependency of the gaqet package; runs with
+      # ~/.local ignored, so a pip --user copy cannot make it pass)
+      check: [sh, -c, "GAQET -v && python -c 'import psauron.psauron'"]
       command: [GAQET, --yaml, "{config}", -s, "{label}"]   # --yaml/-i (GAQET 1.17.6 rejects the README's --YAML)
       plot_command: [GAQET_PLOT, -i, "{table}", -o, "{figure}"]
       disk_factor: 2.0          # × genome size per assessment — VERIFY

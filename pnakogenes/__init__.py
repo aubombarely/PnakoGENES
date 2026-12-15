@@ -1,3 +1,3 @@
 """PnakoGENES — registry-driven runner for deep-learning ab initio gene predictors."""
 
-VERSION = "v0.5.1"
+VERSION = "v0.5.2"

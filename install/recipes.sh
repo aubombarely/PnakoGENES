@@ -24,8 +24,12 @@ install_agat_1_7_0() {
 }
 
 # ── GAQET 1.17.6 ── channel victorgcb (as in sysadmin/annotation_beglab).
+# The gaqet 1.17.6 package does not bring PSAURON (GAQET2 README: PSAURON 1.0.4, not on
+# bioconda; 1.0.6 is the nearest there). Without it GAQET found a ~/.local copy and
+# PSAURON FAILED on Salvia (2026-12-15).
 install_gaqet_1_17_6() {
-    make_env pnakogenes_gaqet_v1.17.6 -c victorgcb -c conda-forge -c bioconda -- gaqet=1.17.6
+    make_env pnakogenes_gaqet_v1.17.6 -c victorgcb -c conda-forge -c bioconda -- \
+        gaqet=1.17.6 psauron=1.0.6
 }
 
 # ── ANNEVO 2.3.3 ── untagged; commit 42c920f. Packages from the ANNEVO README's manual

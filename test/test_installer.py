@@ -69,6 +69,13 @@ class TestInstaller(unittest.TestCase):
         self.assertEqual(len(inst.call_lines("conda create")), n_create)
         self.assertRegex(res.stderr, r"annevo\s+2\.3\.3\s+skipped")
 
+    def test_gaqet_env_includes_psauron(self) -> None:
+        inst = Install()
+        self.assertEqual(inst.run("--gaqet", "1.17.6").returncode, 0)
+        create = [c for c in inst.call_lines("conda create") if "pnakogenes_gaqet_v1.17.6" in c]
+        self.assertTrue(create)
+        self.assertIn("psauron=1.0.6", create[0])
+
     def test_containers_and_weights(self) -> None:
         inst = Install()
         res = inst.run("--helixer", "0.3.8", "--tiberius", "2.0.9",

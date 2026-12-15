@@ -126,6 +126,13 @@ class TestDefaultYaml(unittest.TestCase):
             self.assertIn("--yaml", cmd, path.name)
             self.assertNotIn("--YAML", cmd, path.name)
 
+    def test_gaqet_check_needs_psauron(self) -> None:
+        """GAQET 1.17.6's conda package lacks PSAURON; the smoke test must catch that."""
+        for path in (DEFAULT, ROOT / "registry" / "salvia.yaml"):
+            check = " ".join(registry.load_extras(path).gaqet["1.17.6"].check)
+            self.assertIn("GAQET -v", check, path.name)
+            self.assertIn("import psauron", check, path.name)
+
 
 class TestDigest(unittest.TestCase):
     """Model 'files' can be folders (Tiberius weights)."""

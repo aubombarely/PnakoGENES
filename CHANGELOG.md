@@ -1,5 +1,17 @@
 # Changelog
 
+## [v0.5.2] — 2026-12-15
+
+### Fixed
+- PSAURON FAILED in every GAQET run: the gaqet 1.17.6 conda package does not bring it,
+  and GAQET then found a `~/.local` copy that cannot load. The installer now adds
+  `psauron=1.0.6` to the GAQET env (GAQET2 asks for 1.0.4, not on bioconda), and the
+  GAQET smoke test also imports PSAURON.
+- A GAQET analysis marked `FAILED` crashed GAQET_PLOT 1.17.6 (TypeError). FAILED cells
+  are now left empty in the plot input, kept in the comparison table, and named in the
+  log; the assessment is not marked done, so the next run redoes it (also for runs that
+  earlier versions marked done).
+
 ## [v0.5.1] — 2026-12-14
 
 ### Fixed

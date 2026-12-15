@@ -254,8 +254,28 @@ def merge_tables(rows: list[tuple[str, Path, dict[str, object]]], out: Path,
         merged += [row | {"Species": short} | {k: str(v) for k, v in extra.items()}
                    for row in data]
     _write_tsv(out, header + extra_cols, merged)
-    _write_tsv(plot_input, header, merged)
+    _write_tsv(plot_input, header, [_blank_failed(row) for row in merged])
     return len(merged)
+
+
+FAILED = "FAILED"
+
+
+def _blank_failed(row: dict) -> dict:
+    """A row with GAQET's 'FAILED' cells left empty (GAQET_PLOT 1.17.6 crashes on them)."""
+    return {k: ("" if v == FAILED else v) for k, v in row.items()}
+
+
+def failed_columns(stats: Path) -> list[str]:
+    """Columns GAQET marked FAILED in one stats table."""
+    _, rows = _read_tsv(stats)
+    return sorted({col for row in rows for col, v in row.items() if v == FAILED})
+
+
+def failed_analyses(table: Path) -> list[tuple[str, str]]:
+    """(annotation, column) for every cell GAQET marked FAILED in the comparison table."""
+    _, rows = _read_tsv(table)
+    return [(row["Species"], col) for row in rows for col, v in row.items() if v == FAILED]
 
 
 # ── Plan for one invocation ──────────────────────────────────────────────────

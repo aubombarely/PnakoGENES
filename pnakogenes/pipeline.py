@@ -327,12 +327,15 @@ def assess_item(item: Item, rec: dict, ctx: Context, grun: gaqet.GaqetRun,
     basedir = gaqet_dir(item, ctx)
     copy = ctx.results / f"{item.label}.GAQET.stats.tsv"
     reason = _rerun_reason(basedir, rec, grun, ctx.args.force)
+    old_stats = gaqet.find_stats(basedir, item.short) if basedir.is_dir() else None
+    old_failed = gaqet.failed_columns(old_stats) if old_stats is not None else []
+    if old_failed and reason in (None, "incomplete"):
+        reason = f"an analysis FAILED last time ({', '.join(old_failed)})"
     if reason is None:
-        stats = gaqet.find_stats(basedir, item.short)
-        if stats is not None:
+        if old_stats is not None:
             ctx.logger.log(f"  [checkpoint] {item.short} — GAQET already done with these "
                            "settings")
-            shutil.copyfile(stats, copy)
+            shutil.copyfile(old_stats, copy)
             return {"status": "skipped", "stats": str(copy), "fingerprint": grun.fingerprint}
         reason = "incomplete"
     if reason:
@@ -354,9 +357,12 @@ def assess_item(item: Item, rec: dict, ctx: Context, grun: gaqet.GaqetRun,
     if rc != 0 or stats is None:
         utils.log_failure(ctx.logger, f"[{item.short}] GAQET", rc, log)
         return rec_g | {"status": "failed", "stats": None}
-    gaqet.mark_done(basedir, grun.fingerprint)
+    failed = gaqet.failed_columns(stats)
+    if not failed:            # a FAILED analysis leaves it unfinished: the next run redoes it
+        gaqet.mark_done(basedir, grun.fingerprint)
     shutil.copyfile(stats, copy)
-    return rec_g | {"status": "redone" if reason else "ran", "stats": str(copy)}
+    return rec_g | {"status": "redone" if reason else "ran", "stats": str(copy),
+                    "failed_analyses": failed}
 
 
 def gaqet_queue(records: list[dict], items: list[Item], ctx: Context,
@@ -387,6 +393,9 @@ def merge_and_plot(records: list[dict], ctx: Context, grun: gaqet.GaqetRun,
     plot_input = ctx.workdir / "gaqet" / f"{stem}.plot_input.tsv"
     gaqet.merge_tables(rows, table, plot_input)
     ctx.logger.log(f"  Comparison   : {table} ({len(rows)} annotations)")
+    for short, column in gaqet.failed_analyses(table):
+        ctx.logger.log(f"  WARNING: GAQET '{column}' FAILED for {short} — left out of the "
+                       f"plot; see workdir/gaqet/{stem}.{short}/GAQET.log.txt")
     plots, status = [], "ok"
     for fmt in formats:
         figure = ctx.results / f"{stem}.GAQET_plot.{fmt}"

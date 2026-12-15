@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import sys
+import json
 import unittest
 from pathlib import Path
 
@@ -94,6 +95,35 @@ class TestGaqetQueue(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         for ext in ("pdf", "png"):
             self.assertTrue((self.ws.out / "results" / f"{STEM}.GAQET_plot.{ext}").exists())
+
+    def test_failed_analysis_does_not_break_the_plot(self) -> None:
+        res = self.ws.run("--run", "fakepred:1.0:demo", *GAQET,
+                          env={"FAKEGAQET_PSAURON": "FAILED"})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue((self.ws.out / "results" / f"{STEM}.GAQET_plot.pdf").exists())
+        self.assertRegex(res.stderr, r"PSAURON SCORE.*FAILED")
+        table = (self.ws.out / "results" / f"{STEM}.GAQET.comparison.tsv").read_text()
+        self.assertIn("\tFAILED", table)          # the record keeps the failure
+
+    def test_failed_analysis_is_redone_next_run(self) -> None:
+        self.ws.run("--run", "fakepred:1.0:demo", *GAQET, env={"FAKEGAQET_PSAURON": "FAILED"})
+        res = self.ws.run("--run", "fakepred:1.0:demo", *GAQET)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(len(self.ws.call_lines("gaqet ")), 2)
+        self.assertIn("GAQET again: an analysis FAILED last time (PSAURON SCORE)", res.stderr)
+        table = (self.ws.out / "results" / f"{STEM}.GAQET.comparison.tsv").read_text()
+        self.assertNotIn("\tFAILED", table)
+
+    def test_failed_analysis_redone_even_if_marked_done(self) -> None:
+        """Runs made by v0.5.1 marked GAQET done although PSAURON FAILED (Salvia, Bubo)."""
+        self.ws.run("--run", "fakepred:1.0:demo", *GAQET, env={"FAKEGAQET_PSAURON": "FAILED"})
+        fp = self.ws.combined()["gaqet"]["fingerprint"]
+        basedir = self.ws.out / "workdir" / "gaqet" / f"{STEM}.fakepred.1.0.demo"
+        (basedir / "gaqet.done").write_text(json.dumps({"fingerprint": fp}))
+        res = self.ws.run("--run", "fakepred:1.0:demo", *GAQET)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(len(self.ws.call_lines("gaqet ")), 2)
+        self.assertIn("GAQET again: an analysis FAILED last time (PSAURON SCORE)", res.stderr)
 
     def test_no_gaqet(self) -> None:
         res = self.ws.run("--run", "fakepred:1.0:demo", *GAQET, "--no_gaqet")

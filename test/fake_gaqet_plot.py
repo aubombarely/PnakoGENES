@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stand-in for GAQET_PLOT: writes 'rows=<n>' to the figure path.
 
-Exits 5 when FAKEPLOT_FAIL=1.
+Exits 5 when FAKEPLOT_FAIL=1; exits 1 on a FAILED cell, like GAQET 1.17.6.
 """
 
 import argparse
@@ -17,7 +17,11 @@ def main() -> None:
     args = ap.parse_args()
     if os.environ.get("FAKEPLOT_FAIL") == "1":
         raise SystemExit(5)
-    rows = len(args.i.read_text().splitlines()) - 1
+    text = args.i.read_text()
+    if "\tFAILED" in text:      # GAQET 1.17.6: TypeError in calculate_weighted_score
+        print("TypeError: can't multiply sequence by non-int of type 'float'")
+        raise SystemExit(1)
+    rows = len(text.splitlines()) - 1
     args.o.write_text(f"rows={rows}\n")
 
 
