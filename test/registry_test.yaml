@@ -24,6 +24,15 @@ qc:
       plot_formats: [png, jpeg, svg]
       disk_factor: 0.0
       citation: "test only"
+functional:
+  ahrd:
+    "1.0":
+      runtime: local
+      command: [python3, "$PNAKOGENES_TEST/fake_gaqet2ahrd.py", --gaqet_log, "{gaqet_log}",
+                --output, "{outdir}", --java_xmx, "{java_xmx}",
+                --gene_ontology_result, "{goa_gaf}"]
+      check: [python3, "$PNAKOGENES_TEST/fake_check.py"]
+      citation: "test only"
 gaqet_profiles:
   testprofile:
     Analysis: [AGAT, BUSCO, OMARK, PROTHOMOLOGY]

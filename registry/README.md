@@ -90,3 +90,8 @@ Per tool version, two optional keys:
 `{config}` (the per-annotation YAML) and `{label}`; the plot uses `{table}` and
 `{figure}` (`<prefix>_plot.<format>`), or `{prefix}` and `{format}` for GAQET 2.x. `--check_registry` also checks step/GAQET images and the database
 paths in the profiles (`OMARK_db`, `PROTHOMOLOGY_tags`).
+
+**Functional annotation (`functional: ahrd:`):** one entry per AHRD version, like a GAQET
+version: `runtime`, `conda_env`, `check` and a `command` with the placeholders
+`{gaqet_log}` (GAQET.log.txt of the assessed annotation), `{outdir}`, `{java_xmx}`
+(`--ahrd_xmx`) and `{goa_gaf}` (the GO annotation file). Used with `--ahrd`.

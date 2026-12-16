@@ -11,7 +11,7 @@
 # Works with bash 3.2 (macOS) and later.
 set -euo pipefail
 
-VERSION="v0.6.1"
+VERSION="v0.7.0"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=../install/recipes.sh
 source "$REPO/install/recipes.sh"
@@ -43,10 +43,11 @@ usage() {
     cat <<EOF
 pnakogenes_install.sh $VERSION — install pinned tool builds for PnakoGENES
 
-Usage: bash scripts/pnakogenes_install.sh [--helixer V] [--annevo V] [--tiberius V] [--gaqet V]
+Usage: bash scripts/pnakogenes_install.sh [--helixer V] [--annevo V] [--tiberius V] [--gaqet V] [--ahrd V]
                                           [options]
 Tools (AGAT is always added):
-  --helixer V | --annevo V | --tiberius V | --gaqet V    versions from --list
+  --helixer V | --annevo V | --tiberius V | --gaqet V | --ahrd V
+                         versions from --list
 Options:
   --prefix DIR           install folder (default: \$PNAKOGENES_HOME or ~/pnakogenes_tools)
   --helixer_models L,..  Helixer lineages (default: ${HELIXER_LINEAGES[*]})
@@ -71,7 +72,7 @@ FORCE=0; CHECK_ONLY=0; DRY=0; REGISTER=0; LIST=0; CONTAINER_EXE=""
 need_value() { [ $# -ge 2 ] && [ -n "$2" ] || die "$1 needs a value"; }
 while [ $# -gt 0 ]; do
     case "$1" in
-        --helixer|--annevo|--tiberius|--gaqet)
+        --helixer|--annevo|--tiberius|--gaqet|--ahrd)
             need_value "$@"; REQUESTED+=("${1#--}:$2"); shift 2 ;;
         --prefix)          need_value "$@"; PREFIX="$2"; shift 2 ;;
         --helixer_models)  need_value "$@"; HELIXER_MODELS="$2"; shift 2 ;;

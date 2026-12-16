@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/PnakoGENES_logo.svg" width="260"/></p>
 
 <p align="center">
-<img src="https://img.shields.io/badge/version-v0.6.1-teal"/>
+<img src="https://img.shields.io/badge/version-v0.7.0-teal"/>
 <img src="https://img.shields.io/badge/python-3.10%2B-blue"/>
 <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey"/>
 · <a href="CHANGELOG.md">Changelog</a>
@@ -30,6 +30,7 @@ version and model, written down once and read by every run.
 | Micro-exons | transcripts with an internal exon ≤ 6 nt (ANNEVO artifact) | run summaries, comparison table |
 | GAQET queue | GAQET on every final annotation, same settings for all | `results/<label>.GAQET.stats.tsv` |
 | Comparison | stacked GAQET rows + micro-exon columns; GAQET_PLOT | `results/<genome>.GAQET.comparison.tsv`, `<genome>.GAQET_plot.<fmt>` |
+| Functional annotation (`--ahrd`) | AHRD descriptions + GO terms from GAQET's SwissProt/TrEMBL DIAMOND searches, via GAQET2AHRD.py (GenoToolBoxPlus) | `results/<label>.AHRD.tsv`, `<label>.AHRD.summary.txt` |
 | Provenance | checksums, versions, statuses, resources | `results/<label>.run_summary.json`, `<genome>.pnakogenes.run_summary.json` |
 
 `<label>` is `<genome>.<tool>.<version>.<model>` for a prediction and
@@ -64,7 +65,7 @@ finds them through `registry/default.yaml`.
 ```bash
 conda activate pnakogenes
 bash scripts/pnakogenes_install.sh --list            # versions with a recipe
-bash scripts/pnakogenes_install.sh --helixer 0.3.8 --annevo 2.3.3 --tiberius 2.0.9 --gaqet 2.1.0
+bash scripts/pnakogenes_install.sh --helixer 0.3.8 --annevo 2.3.3 --tiberius 2.0.9 --gaqet 2.1.0 --ahrd 3.3.3
 bash scripts/pnakogenes_install.sh --check           # rerun the smoke tests later
 ```
 
@@ -174,6 +175,9 @@ assessed with the same settings.
 | `--gaqet_threads` | 24 | GAQET threads (Salvia: above 24, post on Discord first) |
 | `--gaqet_version` | highest in registry | GAQET version |
 | `--plot_format` | `pdf` | GAQET_PLOT format(s), comma-separated. GAQET 2.x draws png/jpeg/svg only: pdf becomes png. An analysis that FAILED for any annotation is left out of the plot for all of them (kept as FAILED in the comparison table) |
+| `--ahrd` | | Descriptions + GO terms with AHRD for every assessed annotation. Needs GAQET with PROTHOMOLOGY against `SWISSPROT` and `TREMBL`, each database's `.fasta` next to its `.dmnd`, and `goa_uniprot_all.gaf` next to the SwissProt `.dmnd` (or `GOA_GAF` in `gaqet_databases.yaml`) |
+| `--ahrd_version` | highest in registry | AHRD version |
+| `--ahrd_xmx` | `16g` | Java heap for AHRD |
 | `--list` | | List tools, versions, models, steps, GAQET, profiles and exit |
 | `--check_registry` | | Report missing registry paths, run every smoke test, and exit |
 | `--check_tools` | | `TOOL:VERSION[,…]`: run these tools' smoke tests; exit 0 or 2 |
@@ -185,7 +189,7 @@ assessed with the same settings.
 | `--version` | | PnakoGENES version |
 
 Exit codes: `0` everything succeeded · `1` at least one prediction,
-post-processing, assessment or plot failed (the others are kept) · `2` a
+post-processing, assessment, plot or AHRD run failed (the others are kept) · `2` a
 problem found before anything ran.
 
 ## Output
@@ -197,18 +201,20 @@ problem found before anything ran.
 │   ├── <label>.run_summary.json             per-annotation provenance
 │   ├── <label>.GAQET.stats.tsv              GAQET row of each annotation
 │   ├── <genome>.GAQET.comparison.tsv        one row per annotation + micro-exon columns
+│   ├── <label>.AHRD.tsv (+ .summary.txt)    descriptions + GO terms (--ahrd)
 │   ├── <genome>.GAQET_plot.<fmt>            GAQET_PLOT figure (GAQET 2.x adds
 │   │                                         _longest_isoform_plot and _CAP*.tsv scores)
 │   └── <genome>.pnakogenes.run_summary.json the whole run
 ├── workdir/
 │   ├── predictions/<label>.raw.gff3         predictor output before post-processing
 │   ├── postprocess/<label>/                 intermediate step files
-│   └── gaqet/<label>/                       GAQET Basedir: gaqet.yaml, gaqet.done, *_run/
+│   ├── gaqet/<label>/                       GAQET Basedir: gaqet.yaml, gaqet.done, *_run/
+│   └── ahrd/<label>/                        AHRD config, output, ahrd.done
 └── logs/
     ├── Run_PnakoGENES.<genome>.<date-time>.log   one per invocation
     ├── <label>.tool.log                     predictor console
     ├── <label>.<step>.log (+ the step's own logs)
-    ├── <label>.GAQET.log, <genome>.GAQET_PLOT.<fmt>.log
+    ├── <label>.GAQET.log, <genome>.GAQET_PLOT.<fmt>.log, <label>.AHRD.log
     └── <genome>.emissions.csv               codecarbon
 ```
 
@@ -283,4 +289,6 @@ Citations checked on Crossref / DataCite (2026-12-11).
 | ANNEVO | Zhang, P., Xu, T., Wang, S., Yang, X. et al., 2026. Highly accurate ab initio gene annotation with ANNEVO. *Nature Methods*, 23(4), 740–748. [doi:10.1038/s41592-026-03036-7](https://doi.org/10.1038/s41592-026-03036-7) |
 | AGAT | Dainat, J., Cannoodt, R., Soares, A., García Ruano, D., Hereñú, D. et al. NBISweden/AGAT. *Zenodo*. [doi:10.5281/zenodo.3552717](https://doi.org/10.5281/zenodo.3552717) (concept DOI for all versions; cite the version used) |
 | GAQET | Genome Annotation Quality Evaluation Tool, https://github.com/victorgcb1987/GAQET2 (no published article found on Crossref, 2026-12-11) |
+| AHRD | Automated assignment of Human Readable Descriptions, https://github.com/groupschoof/AHRD, commit 858bcf7 (no published article found on Crossref or OpenAlex, 2026-12-16) |
+| GAQET2AHRD.py | GenoToolBoxPlus, https://github.com/aubombarely/GenoToolBoxPlus, commit c87a621 (v0.3.1 of the script) |
 | codecarbon | https://github.com/mlco2/codecarbon |

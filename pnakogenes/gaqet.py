@@ -25,9 +25,10 @@ REQUIRED = {"BUSCO": [("BUSCO_lineages", "--busco_lineages")],
             "DETENGA": [("DETENGA_db", "--detenga_db")],
             "PROTHOMOLOGY": [("PROTHOMOLOGY_tags", "--gaqet_config or the profile")]}
 DONE = "gaqet.done"
-DB_KEYS = ("OMARK_db", "PROTHOMOLOGY_tags", "INTERPROSCAN")   # path keys of the databases file
+# path keys of the databases file (GOA_GAF: UniProt GO annotations, for --ahrd)
+DB_KEYS = ("OMARK_db", "PROTHOMOLOGY_tags", "INTERPROSCAN", "GOA_GAF")
 DB_FILE = "gaqet_databases.yaml"
-NOT_GAQET_KEYS = ("INTERPROSCAN",)          # used by PnakoGENES, not written to gaqet.yaml
+NOT_GAQET_KEYS = ("INTERPROSCAN", "GOA_GAF")   # used by PnakoGENES, not written to gaqet.yaml
 
 
 # ── Settings ─────────────────────────────────────────────────────────────────

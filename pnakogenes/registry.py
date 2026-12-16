@@ -89,6 +89,7 @@ class Extras:
     postprocess_default: list[str]
     gaqet: dict[str, QcSpec]
     profiles: dict[str, dict]
+    ahrd: dict[str, StepSpec] = field(default_factory=dict)   # functional annotation
 
 
 class RegistryError(ValueError):
@@ -266,7 +267,9 @@ def load_extras(path: Path) -> Extras:
              for v, q in ((data.get("qc") or {}).get("gaqet") or {}).items()}
     profiles = {str(n): _expand_values(p or {})
                 for n, p in (data.get("gaqet_profiles") or {}).items()}
-    return Extras(steps, default, gaqet, profiles)
+    ahrd = {str(v): _parse_step("ahrd", {**(a or {}), "version": str(v)})
+            for v, a in ((data.get("functional") or {}).get("ahrd") or {}).items()}
+    return Extras(steps, default, gaqet, profiles, ahrd)
 
 
 def _runtime_fields(spec: dict) -> dict:
@@ -338,6 +341,19 @@ def latest_gaqet(extras: Extras, version: str | None) -> QcSpec:
     return spec
 
 
+def latest_ahrd(extras: Extras, version: str | None) -> StepSpec:
+    """The requested AHRD version, or the highest one in the registry."""
+    if not extras.ahrd:
+        raise RegistryError("the registry has no 'functional: ahrd' entry")
+    if version is None:
+        return extras.ahrd[max(extras.ahrd, key=_version_key)]
+    spec = extras.ahrd.get(version.lstrip("v"))
+    if spec is None:
+        raise RegistryError(f"unknown AHRD version '{version}'. "
+                            f"Available: {', '.join(sorted(extras.ahrd, key=_version_key))}")
+    return spec
+
+
 def extra_missing_paths(extras: Extras) -> list[str]:
     """Images of steps/GAQET and database paths in profiles that do not exist."""
     paths = [s.image for s in extras.steps.values() if s.image]
@@ -356,6 +372,8 @@ def format_extras(extras: Extras) -> list[str]:
     lines += [f"  {s.name:<16} {s.version:<28} {s.runtime}" for s in extras.steps.values()]
     lines += ["", "QUALITY ASSESSMENT"]
     lines += [f"  gaqet {v}" for v in sorted(extras.gaqet, key=_version_key)]
+    lines += ["", "FUNCTIONAL ANNOTATION (--ahrd)"]
+    lines += [f"  ahrd {v}" for v in sorted(extras.ahrd, key=_version_key)]
     lines += ["", "GAQET PROFILES"]
     lines += [f"  {n:<16} {', '.join(p.get('Analysis', []))}" for n, p in extras.profiles.items()]
     return lines

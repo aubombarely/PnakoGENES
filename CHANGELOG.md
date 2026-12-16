@@ -1,5 +1,22 @@
 # Changelog
 
+## [v0.7.0] — 2026-12-16
+
+### Added
+- Functional annotation with AHRD (`--ahrd`, `--ahrd_version`, `--ahrd_xmx`): after GAQET
+  assesses an annotation, GAQET2AHRD.py (GenoToolBoxPlus v0.3.1) reads GAQET's SwissProt
+  and TrEMBL DIAMOND commands from GAQET.log.txt, writes the AHRD config with GO term
+  transfer from the UniProt GOA file, and runs AHRD. Output: `results/<label>.AHRD.tsv`
+  and `<label>.AHRD.summary.txt`. Resumes like GAQET (redone when GAQET runs again or
+  the AHRD settings change); a failed AHRD run keeps the other results (exit 1).
+- Every AHRD input is checked before anything runs: GAQET on, PROTHOMOLOGY not skipped,
+  `SWISSPROT` and `TREMBL` tags, each database's `.fasta` next to its `.dmnd`, and the
+  GO file (`goa_uniprot_all.gaf` next to the SwissProt `.dmnd`, or the new `GOA_GAF` key
+  of `gaqet_databases.yaml`).
+- Installer `--ahrd 3.3.3`: env `pnakogenes_ahrd_v3.3.3` (openjdk 17, ant, python 3.11),
+  AHRD built with `ant dist` at commit 858bcf7 (2023-06-16, after v3.3.3; GAF 2.2 GO
+  regex), and GenoToolBoxPlus at commit c87a621. `--check_tools ahrd:3.3.3` smoke test.
+
 ## [v0.6.1] — 2026-12-15
 
 ### Changed

@@ -11,7 +11,7 @@ from typing import NoReturn
 
 import yaml
 
-from . import VERSION, checks, gaqet, pipeline, plan, preflight, registry, runner, utils
+from . import VERSION, ahrd, checks, gaqet, pipeline, plan, preflight, registry, runner, utils
 from .log import Logger, open_log, print_quote
 from .registry import RegistryError, ToolSpec
 
@@ -100,6 +100,14 @@ def add_gaqet_flags(ap: argparse.ArgumentParser) -> None:
     g.add_argument("--gaqet_version", help="GAQET version in the registry (default: highest)")
     g.add_argument("--plot_format", default="pdf",
                    help="GAQET_PLOT format(s): pdf, png, svg — comma-separated (default: pdf)")
+    f = ap.add_argument_group("Functional annotation (AHRD, from GAQET's SwissProt and "
+                              "TrEMBL searches)")
+    f.add_argument("--ahrd", action="store_true",
+                   help="Descriptions and GO terms with AHRD for every assessed annotation; "
+                        "needs GAQET PROTHOMOLOGY against SWISSPROT and TREMBL")
+    f.add_argument("--ahrd_version", help="AHRD version in the registry (default: highest)")
+    f.add_argument("--ahrd_xmx", default="16g",
+                   help="Java heap for AHRD, e.g. 32g (default: 16g)")
 
 
 # ── Registry commands ────────────────────────────────────────────────────────
@@ -142,11 +150,14 @@ def tool_targets(names: str, reg: dict[str, dict[str, ToolSpec]],
             targets.append((f"{tool} {version}", reg[tool][version]))
         elif tool == "gaqet" and version in extras.gaqet:
             targets.append((f"gaqet {version}", extras.gaqet[version]))
+        elif tool == "ahrd" and version in extras.ahrd:
+            targets.append((f"ahrd {version}", extras.ahrd[version]))
         elif steps:
             targets.append((f"{tool} {version}", steps[0]))
         else:
             known = [f"{t}:{v}" for t in sorted(reg) for v in sorted(reg[t])]
             known += [f"gaqet:{v}" for v in sorted(extras.gaqet)]
+            known += [f"ahrd:{v}" for v in sorted(extras.ahrd)]
             known += [f"{s.name.split('_')[0]}:{s.version}" for s in extras.steps.values()]
             raise utils.ValidationError(f"--check_tools: unknown '{text}'; known: "
                                         + ", ".join(known))
@@ -236,9 +247,12 @@ def prepare(args: argparse.Namespace, reg: dict[str, dict[str, ToolSpec]],
     preflight.check_softmasking(items, info, args.skip_softmask_check)
     preflight.check_references(items, info, args.min_seqid_overlap)
     grun = gaqet.from_args(args, extras, logger)
-    ctx.binds = run_binds(items, genome, base, grun)
-    preflight.run_checks(preflight.check_targets(items, grun.qc if grun else None),
-                         args.container_exe, ctx.binds, logger)
+    ctx.ahrd = ahrd.from_args(args, extras, grun)
+    ctx.binds = run_binds(items, genome, base, grun, ctx.ahrd)
+    targets = preflight.check_targets(items, grun.qc if grun else None)
+    if ctx.ahrd is not None:
+        targets.append((f"ahrd {ctx.ahrd.spec.version}", ctx.ahrd.spec))
+    preflight.run_checks(targets, args.container_exe, ctx.binds, logger)
     if any(i.kind == "prediction" for i in items):
         preflight.check_gpu(gpu, args.allow_busy_gpu, logger)
     disk = preflight.check_disk(items, args, genome, base, gaqet_factors(items, ctx, grun),
@@ -247,13 +261,15 @@ def prepare(args: argparse.Namespace, reg: dict[str, dict[str, ToolSpec]],
 
 
 def run_binds(items: list[plan.Item], genome: Path, output: Path,
-              grun: gaqet.GaqetRun | None) -> list[str]:
+              grun: gaqet.GaqetRun | None, arun: ahrd.AhrdRun | None = None) -> list[str]:
     """Dirs to mount into containers; the output tree is created first so it can be bound."""
     utils.setup_output_dirs(output)
     dirs = [genome.parent, output, registry.pnakogenes_home()]
     dirs += [i.raw.parent for i in items if i.kind == "reference"]
     if grun is not None:
         dirs += [Path(p).parent for p in gaqet.db_paths(grun.settings)]
+    if arun is not None:
+        dirs.append(arun.goa_gaf.parent)
     return preflight.container_binds(dirs)
 
 
@@ -274,6 +290,15 @@ def log_gaqet_plan(grun: gaqet.GaqetRun | None, logger: Logger) -> None:
     logger.log(f"  GAQET        : {grun.qc.version}; analyses "
                f"{', '.join(grun.settings['Analysis'])}")
     logger.log(f"  GAQET fingerprint: {grun.fingerprint[:16]}")
+
+
+def log_ahrd_plan(arun: ahrd.AhrdRun | None, logger: Logger) -> None:
+    """Log the AHRD version and GO file (or that it is off)."""
+    if arun is None:
+        logger.log("  AHRD         : off (give --ahrd for descriptions + GO terms)")
+        return
+    logger.log(f"  AHRD         : {arun.spec.version}; Java heap {arun.java_xmx}; "
+               f"GO from {arun.goa_gaf}")
 
 
 def log_plan(items: list[plan.Item], ctx: pipeline.Context) -> None:
@@ -319,6 +344,7 @@ def main(argv: list[str] | None = None) -> None:
             ctx.logger.banner("Dry run — nothing will be executed")
             log_plan(items, ctx)
             log_gaqet_plan(grun, ctx.logger)
+            log_ahrd_plan(ctx.ahrd, ctx.logger)
             ctx.logger.log("  Exiting (--dry_run).")
             return
     except utils.ValidationError as exc:
@@ -342,17 +368,20 @@ def run_all(ctx: pipeline.Context, items: list[plan.Item], disk: dict,
                        "(use --force to rerun all steps from scratch)")
     log_plan(items, ctx)
     log_gaqet_plan(grun, ctx.logger)
+    log_ahrd_plan(ctx.ahrd, ctx.logger)
     tracker = utils.start_carbon_tracker(ctx.logs, runner.genome_stem(ctx.genome),
                                          ctx.args.disable_co2_tracking, ctx.gpu, ctx.logger)
     records = pipeline.prediction_queue(items, ctx)
     qc_summary = run_gaqet(records, items, ctx, grun)
+    ahrd_summary = run_ahrd(records, items, ctx)
     emissions = utils.stop_carbon_tracker(tracker)
-    path = pipeline.write_combined(records, ctx, {"disk": disk, "gaqet": qc_summary},
-                                   t_start, emissions)
+    path = pipeline.write_combined(records, ctx, {"disk": disk, "gaqet": qc_summary,
+                                                  "ahrd": ahrd_summary}, t_start, emissions)
     pipeline.log_status_table(records, ctx.logger)
     ctx.logger.log(f"  Run summary  : {path}")
     ctx.logger.close()
-    failed = pipeline.any_failed(records) or qc_summary.get("plot_status") == "failed"
+    failed = (pipeline.any_failed(records) or qc_summary.get("plot_status") == "failed"
+              or any(r["ahrd"].get("status") == "failed" for r in records))
     return 1 if failed else 0
 
 
@@ -371,3 +400,23 @@ def run_gaqet(records: list[dict], items: list[plan.Item], ctx: pipeline.Context
             "conda_env": grun.qc.conda_env, "image": grun.qc.image,
             "citation": grun.qc.citation, "settings": grun.settings,
             "fingerprint": grun.fingerprint, "db_md5": md5, **merged}
+
+
+def run_ahrd(records: list[dict], items: list[plan.Item], ctx: pipeline.Context) -> dict:
+    """AHRD on every annotation GAQET assessed; the 'ahrd' block of the summary."""
+    arun = ctx.ahrd
+    if arun is None:
+        for rec in records:
+            rec["ahrd"] = {"status": "off"}
+        return {"enabled": False}
+    ctx.logger.banner(f"Functional annotation — AHRD {arun.spec.version}")
+    for rec, item in zip(records, items):
+        status = rec.get("gaqet", {}).get("status")
+        if status not in ("ran", "redone", "skipped"):
+            rec["ahrd"] = {"status": "not_run"}
+            continue
+        rec["ahrd"] = ahrd.annotate(item.label, item.short, pipeline.gaqet_dir(item, ctx),
+                                    status, ctx, arun)
+    return {"enabled": True, "version": arun.spec.version, "conda_env": arun.spec.conda_env,
+            "citation": arun.spec.citation, "java_xmx": arun.java_xmx,
+            "goa_gaf": str(arun.goa_gaf), "fingerprint": arun.fingerprint}

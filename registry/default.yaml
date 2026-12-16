@@ -49,6 +49,25 @@ qc:
       disk_factor: 2.0          # × genome size per assessment — VERIFY
       citation: "GAQET, https://github.com/victorgcb1987/GAQET2"
 
+# ── Functional annotation (--ahrd) ───────────────────────────────────────────
+# AHRD (https://github.com/groupschoof/AHRD) at commit 858bcf7 (2023-06-16, after the
+# v3.3.3 release; GAF 2.2 GO regex), run by GAQET2AHRD.py v0.3.1 (GenoToolBoxPlus commit
+# c87a621), which reads GAQET's SwissProt/TrEMBL DIAMOND commands from GAQET.log.txt.
+# Needs PROTHOMOLOGY_tags SWISSPROT and TREMBL, each .fasta next to its .dmnd, and
+# goa_uniprot_all.gaf next to the SwissProt .dmnd (or GOA_GAF in gaqet_databases.yaml).
+functional:
+  ahrd:
+    "3.3.3":
+      runtime: conda
+      conda_env: $PNAKOGENES_HOME/envs/pnakogenes_ahrd_v3.3.3
+      check: [sh, -c, "java -version && test -s $PNAKOGENES_HOME/sw/AHRD_v3.3.3/dist/ahrd.jar && python $PNAKOGENES_HOME/sw/GenoToolBoxPlus_c87a621/scripts/GAQET2AHRD.py --version"]
+      command: [python, $PNAKOGENES_HOME/sw/GenoToolBoxPlus_c87a621/scripts/GAQET2AHRD.py,
+                --gaqet_log, "{gaqet_log}", --output, "{outdir}",
+                --ahrd_jar, $PNAKOGENES_HOME/sw/AHRD_v3.3.3/dist/ahrd.jar,
+                --ahrd_home, $PNAKOGENES_HOME/sw/AHRD_v3.3.3,
+                --java_xmx, "{java_xmx}", --gene_ontology_result, "{goa_gaf}"]
+      citation: "AHRD, https://github.com/groupschoof/AHRD (commit 858bcf7); GAQET2AHRD.py v0.3.1, https://github.com/aubombarely/GenoToolBoxPlus"
+
 # Clade settings only (names, not paths), in GAQET's own YAML keys. ID, Assembly, Annotation, Basedir and
 # Threads are always set by PnakoGENES per annotation.
 gaqet_profiles:

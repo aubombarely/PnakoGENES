@@ -30,6 +30,7 @@ class Context:
     logger: Logger
     cache: dict = field(default_factory=dict)    # e.g. the genome checksum, computed once
     binds: list[str] = field(default_factory=list)   # host dirs mounted into containers
+    ahrd: object = None                      # ahrd.AhrdRun when --ahrd is given
 
 
 # ── Commands ─────────────────────────────────────────────────────────────────
@@ -295,7 +296,7 @@ def write_combined(records: list[dict], ctx: Context, extra: dict, t_start: floa
     """results/<genome>.pnakogenes.run_summary.json for the whole invocation."""
     keep = ("short", "label", "kind", "final", "summary", "predict_status",
             "postprocess_status", "annotation_changed", "postprocess_steps",
-            "feature_counts_final", "microexons", "gaqet")
+            "feature_counts_final", "microexons", "gaqet", "ahrd")
     summary = {"date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "version": VERSION,
                "genome": str(ctx.genome), "genome_sha256": genome_sha256(ctx),
                "items": [{k: r[k] for k in keep if k in r} for r in records], **extra,

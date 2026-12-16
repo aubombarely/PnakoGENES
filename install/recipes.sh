@@ -9,13 +9,14 @@
 # are defined in the installer. A models_<tool>_<ver> function, when present, fetches
 # missing models; the installer also runs it for a tool that is already installed.
 
-RECIPE_VERSIONS=(helixer:0.3.8 tiberius:2.0.9 annevo:2.3.3 gaqet:1.17.6 gaqet:2.1.0 agat:1.7.0)
+RECIPE_VERSIONS=(helixer:0.3.8 tiberius:2.0.9 annevo:2.3.3 gaqet:1.17.6 gaqet:2.1.0 ahrd:3.3.3 agat:1.7.0)
 
 # Disk needed per install, GB (estimates: env/image + models). Checked before installing.
 DISK_GB_helixer=6
 DISK_GB_tiberius=8
 DISK_GB_annevo=12
 DISK_GB_gaqet=6
+DISK_GB_ahrd=2
 DISK_GB_agat=1
 
 # ── AGAT 1.7.0 ── used by the agat_gxf2gxf post-processing step for every annotation.
@@ -33,6 +34,22 @@ install_gaqet_1_17_6() {
 # ── GAQET 2.1.0 ── channel victorgcb, released 2026-12-14; brings psauron 1.1.0 itself.
 install_gaqet_2_1_0() {
     make_env pnakogenes_gaqet_v2.1.0 -c victorgcb -c conda-forge -c bioconda -- gaqet=2.1.0
+}
+
+# ── AHRD 3.3.3 ── functional annotation (--ahrd). AHRD has no conda package and its last
+# release (v3.3.3, 2017) predates the GAF 2.2 GO regex fix, so it is built with ant at
+# commit 858bcf7 (2023-06-16). GAQET2AHRD.py (stdlib only) from GenoToolBoxPlus writes
+# the AHRD config from a GAQET run.
+AHRD_COMMIT="858bcf74f35ebd23bf940c03da8cf444d390776e"
+GTBP_COMMIT="c87a621576c36a994370c3614ab8e176522c12a1"     # GAQET2AHRD.py v0.3.1
+install_ahrd_3_3_3() {
+    local env="$PNK_HOME/envs/pnakogenes_ahrd_v3.3.3" src="$PNK_HOME/sw/AHRD_v3.3.3"
+    make_env pnakogenes_ahrd_v3.3.3 -c conda-forge -- openjdk=17 ant python=3.11
+    clone_at https://github.com/groupschoof/AHRD.git "$src" "$AHRD_COMMIT"
+    run_logged conda run -p "$env" ant -f "$src/build.xml" dist
+    clone_at https://github.com/aubombarely/GenoToolBoxPlus.git \
+        "$PNK_HOME/sw/GenoToolBoxPlus_c87a621" "$GTBP_COMMIT"
+    record ahrd 3.3.3 commit="$AHRD_COMMIT" gaqet2ahrd_commit="$GTBP_COMMIT" env="$env"
 }
 
 # ── ANNEVO 2.3.3 ── untagged; commit 42c920f. Packages from the ANNEVO README's manual

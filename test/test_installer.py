@@ -84,6 +84,23 @@ class TestInstaller(unittest.TestCase):
         self.assertTrue(create)
         self.assertTrue(create[0].endswith("gaqet=2.1.0"), create[0])
 
+    def test_ahrd_3_3_3(self) -> None:
+        inst = Install()
+        res = inst.run("--ahrd", "3.3.3")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        create = [c for c in inst.call_lines("conda create") if "pnakogenes_ahrd_v3.3.3" in c]
+        self.assertTrue(create)
+        for pkg in ("openjdk", "ant", "python"):
+            self.assertIn(pkg, create[0])
+        checkouts = " ".join(inst.call_lines("git"))
+        self.assertIn("858bcf74f35ebd23bf940c03da8cf444d390776e", checkouts)
+        self.assertIn("c87a621576c36a994370c3614ab8e176522c12a1", checkouts)
+        builds = [c for c in inst.call_lines("conda run") if " ant " in f" {c} "]
+        self.assertTrue(any("AHRD_v3.3.3/build.xml" in b and b.endswith("dist") for b in builds),
+                        builds)
+        data = json.loads((inst.home / "install_manifest.json").read_text())
+        self.assertIn("ahrd", data)
+
     def test_failed_rebuild_keeps_the_old_env(self) -> None:
         inst = Install()
         self.assertEqual(inst.run("--gaqet", "1.17.6").returncode, 0)
@@ -155,6 +172,7 @@ class TestInstaller(unittest.TestCase):
         reg = yaml.safe_load((ROOT / "registry" / "default.yaml").read_text())
         expected = {f"{t}:{v}" for t, vs in reg["tools"].items() for v in vs}
         expected |= {f"gaqet:{v}" for v in reg["qc"]["gaqet"]}
+        expected |= {f"ahrd:{v}" for v in reg["functional"]["ahrd"]}
         expected |= {f"agat:{reg['postprocess']['agat_gxf2gxf']['version']}"}
         self.assertEqual(recipes, expected)
 
