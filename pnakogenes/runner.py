@@ -95,10 +95,14 @@ def run_logged(cmd: list[str], log: Path, cwd: Path, cuda: str | None,
     Singularity/Apptainer mount $HOME, so Python inside a container would load packages
     from ~/.local (e.g. an old pip --user install) before its own; these two variables
     reach only containers and switch that off.
+    The GPU choice is also passed as SINGULARITYENV_/APPTAINERENV_CUDA_VISIBLE_DEVICES:
+    containers run with --cleanenv drop CUDA_VISIBLE_DEVICES and would see every GPU.
     """
     env = dict(os.environ) | CONTAINER_ENV | (extra_env or {})
     if cuda is not None:
-        env["CUDA_VISIBLE_DEVICES"] = cuda
+        for key in ("CUDA_VISIBLE_DEVICES", "SINGULARITYENV_CUDA_VISIBLE_DEVICES",
+                    "APPTAINERENV_CUDA_VISIBLE_DEVICES"):
+            env[key] = cuda
     with open(log, "w") as fh:
         fh.write("$ " + " ".join(cmd) + "\n\n")
         fh.flush()

@@ -105,6 +105,27 @@ class TestRunLogged(unittest.TestCase):
         self.assertIn("CUDA=UNSET", self.run_cuda(None))
         self.assertIn("CUDA=1\n", self.run_cuda("1"))
 
+    def run_container_cuda(self, cuda: str | None) -> str:
+        tmp = Path(tempfile.mkdtemp())
+        log = tmp / "x.log"
+        cmd = [sys.executable, "-c", "import os;print(sorted(k + '=' + v for k, v in "
+               "os.environ.items() if k.endswith('ENV_CUDA_VISIBLE_DEVICES')))"]
+        env = {k: v for k, v in os.environ.items() if not k.endswith("CUDA_VISIBLE_DEVICES")}
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(runner.run_logged(cmd, log, tmp, cuda), 0)
+        return log.read_text()
+
+    def test_gpu_choice_survives_cleanenv(self) -> None:
+        """singularity --cleanenv drops CUDA_VISIBLE_DEVICES; the *ENV_ forms reach the container.
+
+        Without them, Tiberius (run with --cleanenv) saw every GPU and used GPU 0 whatever
+        --gpu said (P54 pilot, 2026-12-19: OOM on a GPU already used by another run).
+        """
+        text = self.run_container_cuda("2")
+        self.assertIn("SINGULARITYENV_CUDA_VISIBLE_DEVICES=2", text)
+        self.assertIn("APPTAINERENV_CUDA_VISIBLE_DEVICES=2", text)
+        self.assertIn("[]", self.run_container_cuda(None))
+
 
 if __name__ == "__main__":
     unittest.main()

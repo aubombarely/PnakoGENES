@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.7.1] — 2026-12-20
+
+### Fixed
+- `--gpu N` now also reaches containers run with `--cleanenv` (Tiberius): the GPU choice
+  is passed as `SINGULARITYENV_CUDA_VISIBLE_DEVICES` and `APPTAINERENV_CUDA_VISIBLE_DEVICES`
+  as well as `CUDA_VISIBLE_DEVICES`. Before, `--cleanenv` dropped it, so Tiberius saw
+  every GPU and always used GPU 0; with parallel runs on other GPUs it ran out of GPU
+  memory there (P54 pilot on Salvia, 2026-12-19).
+
 ## [v0.7.0] — 2026-12-16
 
 ### Added
